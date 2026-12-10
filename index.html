@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Gym log</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Gym log">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#eceff1" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#101316" media="(prefers-color-scheme: dark)">
@@ -159,6 +158,7 @@ h2.sec{font:600 14px var(--fb);letter-spacing:.08em;text-transform:uppercase;col
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .seg button{min-height:44px;padding:0 18px;border:0;background:var(--surface);font-weight:600}
 .seg button.on{background:var(--accent);color:var(--on-accent)}
+input#ghTok{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:12px;font:16px/1.2 inherit;margin:8px 0;box-sizing:border-box}
 textarea#bk{width:100%;min-height:96px;border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:10px;font:12px/1.3 ui-monospace,Menlo,monospace;margin:8px 0}
 .btns{display:flex;gap:8px;flex-wrap:wrap}
 .solid,.ghost{min-height:44px;padding:0 18px;border-radius:10px;font-weight:600;border:1px solid var(--accent)}
@@ -219,6 +219,46 @@ function probe(){try{localStorage.setItem(KEY+'.t','1');localStorage.removeItem(
 function load(){
   try{var raw=localStorage.getItem(KEY);if(raw){var s=JSON.parse(raw);if(valid(s))return migrate(s)}}catch(e){storageOK=false}
   return null;
+}
+
+/* ---------- cloud backup (private GitHub Gist) ---------- */
+var SKEY='gymlog.sync',GDESC='Gym log backup',GFILE='gym-log-backup.json';
+function loadSync(){try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(e){return {}}}
+function saveSync(){try{localStorage.setItem(SKEY,JSON.stringify(sync))}catch(e){}}
+var sync=loadSync();
+function gh(method,path,body){
+  return fetch('https://api.github.com'+path,{method:method,headers:{'Authorization':'Bearer '+sync.tok,'Accept':'application/vnd.github+json','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined}).then(function(r){
+    if(r.status===401)throw new Error('GitHub rejected the token. Create a new one and connect again.');
+    if(r.status===403||r.status===404){var e=new Error(r.status===404?'not-found':'GitHub refused the request. The token needs the "gist" permission.');e.code=r.status;throw e}
+    if(!r.ok)throw new Error('GitHub error '+r.status+'. Try again later.');
+    return r.json();
+  },function(){throw new Error('No connection. Try again when you are online.')});
+}
+function cloudPush(){
+  var files={};files[GFILE]={content:JSON.stringify(state)};
+  var create=function(){return gh('POST','/gists',{description:GDESC,public:false,files:files})};
+  var p=sync.gist?gh('PATCH','/gists/'+sync.gist,{files:files}).catch(function(e){if(e.code===404)return create();throw e}):create();
+  return p.then(function(g){sync.gist=g.id;sync.last=Date.now();sync.fail=false;saveSync()},function(e){sync.fail=true;saveSync();throw e});
+}
+function cloudPull(){
+  if(!sync.gist)return Promise.reject(new Error('No cloud backup yet. Tap Back up now first.'));
+  return gh('GET','/gists/'+sync.gist).then(function(g){
+    var f=g.files&&g.files[GFILE];if(!f)throw new Error('The backup file was not found in your gist.');
+    if(f.truncated&&f.raw_url)return fetch(f.raw_url).then(function(r){return r.text()});
+    return f.content;
+  }).then(function(t){var o=JSON.parse(t);if(!valid(o))throw new Error('The cloud backup is not readable.');return o});
+}
+function autoBackup(){if(sync.tok)cloudPush().then(function(){if(ui.tab==='plan')render(true)},function(){if(ui.tab==='plan')render(true)})}
+function cloudHTML(){
+  var h='<h2 class="sec">Cloud backup</h2>';
+  if(!sync.tok){
+    return h+'<p class="hint">Keeps a private copy of your log in your GitHub account (a secret gist). Create a classic token with only the "gist" permission at github.com/settings/tokens, then paste it here.</p>'+
+      '<input id="ghTok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="GitHub token" aria-label="GitHub token">'+
+      '<div class="btns"><button class="solid" data-act="ghconnect">Connect</button></div><p class="hint" id="cloudMsg"></p>';
+  }
+  var st=sync.fail?'The last backup failed. Tap Back up now.':(sync.last?'Last backup: '+new Date(sync.last).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Connected. No backup yet.');
+  return h+'<p class="hint">Backs up automatically each time you save or delete a workout. '+esc(st)+'</p>'+
+    '<div class="btns"><button class="solid" data-act="ghpush">Back up now</button><button class="ghost" data-act="ghpull">Restore from cloud</button><button class="ghost" data-act="ghoff">Disconnect</button></div><p class="hint" id="cloudMsg"></p>';
 }
 function valid(s){return s&&s.v===1&&Array.isArray(s.days)&&Array.isArray(s.sessions)}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){if(storageOK){storageOK=false;render(true)}}}
@@ -526,7 +566,7 @@ function viewPlan(){
   }).join('');
   return '<p class="hint">Optional: set a default day and the Log opens that training on that weekday. Otherwise it suggests the next one in this order.</p>'+days+
     '<button class="add" data-act="addday" style="margin-bottom:20px">+ Add training</button>'+
-    '<h2 class="sec">Backup</h2>'+
+    cloudHTML()+'<h2 class="sec">Manual backup</h2>'+
     '<p class="hint">'+(storageOK?'Your log is stored on this device only, in this browser. If you clear browser data it is gone, so copy a backup now and then.':'This page cannot save on this device right now. Copy a backup after every session.')+'</p>'+
     '<textarea id="bk" aria-label="Backup text" placeholder="Backup text appears here. To restore, paste a backup here."></textarea>'+
     '<div class="btns"><button class="solid" data-act="backup">Copy backup</button><button class="ghost" data-act="restore">Restore from text</button></div><p class="hint" id="bkMsg"></p>';
@@ -635,14 +675,14 @@ document.addEventListener('click',function(e){
     var tgt=state.sessions.find(function(x){return x.id===b.dataset.sid});if(!tgt)return;
     var tn=(dayById(tgt.dayId)||{name:tgt.dayName||'This workout'}).name;
     askConfirm('Delete workout?',tn+' on '+fmtDay.format(parse(tgt.date))+' will be removed, including its sets and notes. This cannot be undone.','Delete').then(function(ok){
-      if(!ok)return;state.sessions=state.sessions.filter(function(x){return x.id!==tgt.id});save();render(true);
+      if(!ok)return;state.sessions=state.sessions.filter(function(x){return x.id!==tgt.id});save();render(true);autoBackup();
     });
     return;
   }
   if(a==='savewo'||a==='reopen'){
     var cd=currentDay(),ss0=cd&&findSession(ui.date,cd.id);
     if(!ss0||!hasSets(ss0))return;
-    ss0.saved=(a==='savewo');ss0.pre=false;ss0.dayName=cd.name;if(ss0.saved)carryNotes(ss0);save();render(true);return;
+    ss0.saved=(a==='savewo');ss0.pre=false;ss0.dayName=cd.name;if(ss0.saved)carryNotes(ss0);save();render(true);autoBackup();return;
   }
   if(a==='viewweek'){ui.per='week';ui.wk=ui.date;ui.tab='week';render();return}
   if(a==='per'){ui.per=b.dataset.p;render(true);return}
@@ -661,6 +701,36 @@ document.addEventListener('click',function(e){
   if(a==='wk'){ui.wk=shiftAnchor(ui.per||'week',ui.wk,+b.dataset.n);render();return}
   if(a==='wknow'){ui.wk=todayIso();render();return}
   if(a==='open'){ui.date=b.dataset.date;ui.dayId=b.dataset.day;ui.tab='today';render();return}
+  if(a==='ghconnect'){
+    var tk=($('#ghTok').value||'').trim(),cm=$('#cloudMsg');
+    if(!tk){cm.textContent='Paste your token first.';return}
+    sync={tok:tk};cm.textContent='Connecting…';
+    gh('GET','/gists?per_page=100').then(function(list){
+      var f=list.find(function(g){return g.description===GDESC&&g.files&&g.files[GFILE]});
+      if(f){sync.gist=f.id;saveSync();render(true);var m=$('#cloudMsg');if(m)m.textContent='Found an existing backup. Tap Restore from cloud to load it, or Back up now to replace it with this device.';return}
+      return cloudPush().then(function(){render(true);var m=$('#cloudMsg');if(m)m.textContent='Connected. First backup done.'});
+    }).catch(function(e){sync={};saveSync();var m=$('#cloudMsg');if(m)m.textContent=e.message==='not-found'?'The token needs the "gist" permission.':e.message});
+    return;
+  }
+  if(a==='ghpush'){
+    var pm=$('#cloudMsg');pm.textContent='Backing up…';
+    cloudPush().then(function(){render(true);var m=$('#cloudMsg');if(m)m.textContent='Backup done.'},function(e){render(true);var m=$('#cloudMsg');if(m)m.textContent=e.message});
+    return;
+  }
+  if(a==='ghpull'){
+    var qm=$('#cloudMsg');qm.textContent='Loading…';
+    cloudPull().then(function(o){
+      qm.textContent='';
+      askConfirm('Restore from cloud','This replaces everything currently in the app with the cloud backup.','Restore').then(function(ok){
+        if(!ok)return;state=migrate(o);state.unit='kg';ui.dayId=null;save();render();
+      });
+    }).catch(function(e){qm.textContent=e.message});
+    return;
+  }
+  if(a==='ghoff'){
+    askConfirm('Disconnect cloud backup?','The token is removed from this phone. Your backup stays in your GitHub account.','Disconnect').then(function(ok){if(!ok)return;sync={};saveSync();render(true)});
+    return;
+  }
   if(a==='backup'){
     var ta=$('#bk');ta.value=JSON.stringify(state);ta.focus();ta.select();
     var msg=$('#bkMsg'),done=function(ok){msg.textContent=ok?'Backup copied. Paste it somewhere safe, for example a note to yourself.':'Select the text above and copy it, then paste it somewhere safe.'};
