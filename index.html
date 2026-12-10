@@ -133,6 +133,12 @@ h2.sec{font:600 14px var(--fb);letter-spacing:.08em;text-transform:uppercase;col
 .chart .ln{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linejoin:round}
 .chart .dot{fill:var(--surface);stroke:var(--accent);stroke-width:2}
 .chart .dot.end{fill:var(--accent)}
+.chart .ln2{stroke:var(--pr);stroke-width:2;stroke-dasharray:5 4}
+.chart .dot2{fill:var(--surface);stroke:var(--pr);stroke-width:2}
+.chart .t2{fill:var(--pr)}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:0 2px 14px}
+.legend i{display:inline-block;width:14px;height:0;border-top:3px solid var(--accent);vertical-align:middle;margin-right:6px}
+.legend i.b{border-top:3px dashed var(--pr)}
 .chart .val{fill:var(--ink);font:700 15px var(--fd)}
 .hist{background:var(--surface);border:1px solid var(--line);border-radius:12px}
 .hist div{padding:10px 12px;border-top:1px solid var(--line);font-size:15px}
@@ -366,7 +372,7 @@ function exCard(ex,sess){
   var carried=!nt&&last&&last.note;
   return '<section class="ex" data-ex="'+ex.id+'"><div class="ex-h"><h3>'+esc(ex.name)+'</h3><span class="pr"'+(pr?'':' hidden')+'>PR</span></div>'+
     '<p class="last">'+esc(lastTxt)+'</p>'+rows+'<button class="add" data-act="addset">+ Add set</button><div class="tot"><span>Total lifted</span><b>'+fmtTot(it?vol(it.sets):0)+'</b></div>'+
-    '<label class="cm"><span class="cml">'+(carried?'Note · from '+fmtShort.format(parse(last.date)):'Note')+'</span><textarea class="cm-in" rows="2" maxlength="300" placeholder="Add a note for next time" aria-label="Note for '+esc(ex.name)+'">'+esc(noteTxt)+'</textarea></label></section>';
+    '<label class="cm"><span class="cml">'+(carried?'Note · from '+fmtShort.format(parse(last.date)):'Note')+'</span><textarea class="cm-in" rows="2" maxlength="300" placeholder="Add a note" aria-label="Note for '+esc(ex.name)+'">'+esc(noteTxt)+'</textarea></label></section>';
 }
 function summaryHTML(){
   var day=currentDay();if(!day)return '';
@@ -431,7 +437,7 @@ function rangeStats(ai,bi){
 }
 function sessionRow(s,head){
   var exists=state.days.some(function(x){return x.id===s.dayId});
-  var lines=s.items.map(function(it){var vs=validSets(it.sets);if(!vs.length)return '';var nt=s.notes&&s.notes[it.exId];return '<p>'+esc(it.name)+' · '+vs.length+' sets · top '+setTxt(topSet(it.sets))+'</p>'+(nt&&nt.t.trim()?'<p class="nt">'+esc(nt.t.trim())+'</p>':'')}).join('');
+  var lines=s.items.map(function(it){if(!validSets(it.sets).length)return '';return '<p>'+esc(it.name)+'</p>'}).join('');
   var name=(state.days.find(function(x){return x.id===s.dayId})||{name:s.dayName||'Session'}).name;
   return '<div class="rw"><'+(exists?'button':'div')+' class="row"'+(exists?' data-act="open" data-date="'+s.date+'" data-day="'+s.dayId+'"':'')+'>'+head+'<div><div class="t">'+esc(name)+'</div>'+lines+'</div></'+(exists?'button':'div')+'><button class="mini warn rd" data-act="delwo" data-sid="'+s.id+'" aria-label="Delete workout">Delete</button></div>';
 }
@@ -517,7 +523,8 @@ function exerciseNames(){
 }
 function niceStep(r){var p=Math.pow(10,Math.floor(Math.log10(r||1))),m=r/p;return (m<=1?1:m<=2?2:m<=2.5?2.5:m<=5?5:10)*p}
 function chart(pts,unitLabel){
-  var W=320,H=176,L=40,R=16,T=22,B=26;
+  var two=pts.some(function(p){return p.t>0});
+  var W=320,H=176,L=40,R=two?48:16,T=22,B=26;
   var vals=pts.map(function(p){return p.v}),mn=Math.min.apply(null,vals),mx=Math.max.apply(null,vals);
   if(mn===mx){mn=Math.max(0,mn-1);mx=mx+1}
   var step=niceStep((mx-mn)/3),lo=Math.floor(mn/step)*step,hi=Math.ceil(mx/step)*step;
@@ -528,11 +535,21 @@ function chart(pts,unitLabel){
   for(var v=lo;v<=hi+step/1000;v+=step){g+='<line class="grid" x1="'+L+'" x2="'+(W-R)+'" y1="'+y(v).toFixed(1)+'" y2="'+y(v).toFixed(1)+'"/><text class="tk" x="'+(L-6)+'" y="'+(y(v)+4).toFixed(1)+'" text-anchor="end">'+fmtN(v)+'</text>'}
   var path=pts.map(function(p,i){return (i?'L':'M')+x(i).toFixed(1)+' '+y(p.v).toFixed(1)}).join(' ');
   var dots=pts.map(function(p,i){return '<circle class="dot'+(i===pts.length-1?' end':'')+'" cx="'+x(i).toFixed(1)+'" cy="'+y(p.v).toFixed(1)+'" r="'+(i===pts.length-1?5:4)+'"/>'}).join('');
+  var extra='';
+  if(two){
+    var tv=pts.map(function(p){return p.t||0}),mn2=Math.min.apply(null,tv),mx2=Math.max.apply(null,tv);
+    if(mn2===mx2){mn2=Math.max(0,mn2-1);mx2=mx2+1}
+    var st2=niceStep((mx2-mn2)/3),lo2=Math.floor(mn2/st2)*st2,hi2=Math.ceil(mx2/st2)*st2;if(hi2===lo2)hi2=lo2+st2;
+    var y2=function(v){return T+(H-T-B)*(1-(v-lo2)/(hi2-lo2))};
+    for(var v2=lo2;v2<=hi2+st2/1000;v2+=st2){extra+='<text class="tk t2" x="'+(W-R+6)+'" y="'+(y2(v2)+4).toFixed(1)+'">'+fmtN(v2)+'</text>'}
+    extra+='<path class="ln ln2" d="'+pts.map(function(p,i){return (i?'L':'M')+x(i).toFixed(1)+' '+y2(p.t||0).toFixed(1)}).join(' ')+'"/>'+
+      pts.map(function(p,i){return '<circle class="dot dot2" cx="'+x(i).toFixed(1)+'" cy="'+y2(p.t||0).toFixed(1)+'" r="3"/>'}).join('');
+  }
   var n=pts.length-1,lastP=pts[n];
-  var lab='<text class="val" x="'+x(n).toFixed(1)+'" y="'+(y(lastP.v)-10).toFixed(1)+'" text-anchor="'+(n===0?'middle':'end')+'">'+fmtN(lastP.v)+' '+esc(unitLabel)+'</text>';
+  var lab=two?'':'<text class="val" x="'+x(n).toFixed(1)+'" y="'+(y(lastP.v)-10).toFixed(1)+'" text-anchor="'+(n===0?'middle':'end')+'">'+fmtN(lastP.v)+' '+esc(unitLabel)+'</text>';
   var xl='<text class="tk" x="'+x(0).toFixed(1)+'" y="'+(H-6)+'" text-anchor="'+(n===0?'middle':'start')+'">'+fmtShort.format(parse(pts[0].date))+'</text>';
   if(n>0)xl+='<text class="tk" x="'+x(n).toFixed(1)+'" y="'+(H-6)+'" text-anchor="end">'+fmtShort.format(parse(lastP.date))+'</text>';
-  return '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Progress chart">'+g+'<path class="ln" d="'+path+'"/>'+dots+lab+xl+'</svg>';
+  return '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Progress chart">'+g+extra+'<path class="ln" d="'+path+'"/>'+dots+lab+xl+'</svg>';
 }
 function viewProgress(){
   var names=exerciseNames();
@@ -540,14 +557,13 @@ function viewProgress(){
   if(!ui.px||!names.some(function(n){return norm(n)===norm(ui.px)}))ui.px=names[0];
   var hist=historyFor(ui.px,null).reverse();
   var anyW=hist.some(function(h){return setW(topSet(h.sets))>0});
-  var pts=hist.map(function(h){var t=topSet(h.sets);return {date:h.date,v:anyW?setW(t):t.r}}).slice(-20);
+  var pts=hist.map(function(h){var t=topSet(h.sets);return {date:h.date,v:anyW?setW(t):t.r,t:anyW?vol(h.sets):0}}).slice(-20);
   var heavy=null;hist.forEach(function(h){var t=topSet(h.sets);if(!heavy||better(t,heavy))heavy=t});
   var opts=names.slice().sort(function(a,b){return a.localeCompare(b)}).map(function(n){return '<option value="'+esc(n)+'"'+(norm(n)===norm(ui.px)?' selected':'')+'>'+esc(n)+'</option>'}).join('');
-  var recent=hist.slice(-6).reverse().map(function(h){return '<div><b>'+fmtDay.format(parse(h.date))+'</b>'+validSets(h.sets).map(setTxt).join(' · ')+'</div>'}).join('');
   return '<select class="sel" id="pxSel" aria-label="Exercise">'+opts+'</select>'+
     '<div class="tiles"><div class="tile"><span>Heaviest</span><b>'+setTxt(heavy)+'</b></div><div class="tile"><span>Sessions</span><b>'+hist.length+'</b></div><div class="tile"><span>Last done</span><b style="font-size:26px">'+fmtShort.format(parse(hist[hist.length-1].date))+'</b></div></div>'+
-    '<h2 class="sec">'+(anyW?'Top set weight':'Best set reps')+'</h2><div class="chart">'+chart(pts,anyW?state.unit:'reps')+'</div>'+
-    '<h2 class="sec">Recent sessions</h2><div class="hist">'+recent+'</div>';
+    '<h2 class="sec">'+(anyW?'Top set and total lifted':'Best set reps')+'</h2><div class="chart">'+chart(pts,anyW?state.unit:'reps')+'</div>'+
+    (anyW?'<div class="legend"><span><i></i>Top set weight (left)</span><span><i class="b"></i>Total lifted (right)</span></div>':'');
 }
 function viewPlan(){
   var days=state.days.map(function(d,i){
@@ -686,7 +702,13 @@ document.addEventListener('click',function(e){
   if(a==='savewo'||a==='reopen'){
     var cd=currentDay(),ss0=cd&&findSession(ui.date,cd.id);
     if(!ss0||!hasSets(ss0))return;
-    ss0.saved=(a==='savewo');ss0.pre=false;ss0.dayName=cd.name;if(ss0.saved)carryNotes(ss0);save();render(true);autoBackup();return;
+    var doSave=function(){ss0.saved=(a==='savewo');ss0.pre=false;ss0.dayName=cd.name;if(ss0.saved)carryNotes(ss0);save();render(true);autoBackup()};
+    if(a==='reopen'){doSave();return}
+    var warn='',pid=plannedDayId(ui.date);
+    if(ui.date!==todayIso())warn+=' This is not today.';
+    if(pid&&pid!==cd.id){var pd=dayById(pid);if(pd)warn+=' Your plan for this weekday is '+pd.name+'.'}
+    askConfirm('Save '+cd.name+'?',fmtDay.format(parse(ui.date))+'.'+warn,'Save').then(function(ok){if(ok)doSave()});
+    return;
   }
   if(a==='viewweek'){ui.per='week';ui.wk=ui.date;ui.tab='week';render();return}
   if(a==='per'){ui.per=b.dataset.p;render(true);return}
