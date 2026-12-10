@@ -50,7 +50,7 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 </style>
 <nav class="tabs" aria-label="Sections"><div>
   <button class="tab" data-act="tab" data-tab="today">Log</button>
-  <button class="tab" data-act="tab" data-tab="week">Week</button>
+  <button class="tab" data-act="tab" data-tab="week">History</button>
   <button class="tab" data-act="tab" data-tab="progress">Progress</button>
   <button class="tab" data-act="tab" data-tab="plan">Plan</button>
 </div></nav>
@@ -152,6 +152,8 @@ h2.sec{font:600 14px var(--fb);letter-spacing:.08em;text-transform:uppercase;col
 .mini{min-width:40px;min-height:40px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:none;font-size:14px;font-weight:600}
 .mini:disabled{opacity:.3}
 .mini.warn{color:var(--down)}
+.seg.full{display:flex;width:100%;margin-bottom:12px}
+.seg.full button{flex:1}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .seg button{min-height:44px;padding:0 18px;border:0;background:var(--surface);font-weight:600}
 .seg button.on{background:var(--accent);color:var(--on-accent)}
@@ -225,7 +227,7 @@ function defaults(){return {v:1,unit:'kg',example:true,sessions:[],days:[
   mk('Legs',['Squat','Romanian deadlift','Leg press','Standing calf raise'])]}}
 probe();
 var state=load()||defaults();
-var ui={tab:'today',date:todayIso(),dayId:null,wk:iso(weekStart(new Date())),px:null};
+var ui={tab:'today',date:todayIso(),dayId:null,wk:todayIso(),per:'week',px:null};
 
 /* ---------- model helpers ---------- */
 function validSets(sets){return sets.filter(function(s){return s.r>0})}
@@ -364,11 +366,32 @@ function viewToday(){
     '<button class="sq" data-act="shiftdate" data-n="1" aria-label="Next day">›</button></div>'+
     '<div class="chips">'+chips+'</div>'+cards+'<p id="sum">'+summaryHTML()+'</p><div id="savebar">'+saveBarHTML()+'</div>';
 }
-function weekStats(ws){
-  var a=iso(ws),b=iso(addDays(ws,6)),sets=0,v=0;
-  var ss=state.sessions.filter(function(s){return isSaved(s)&&s.date>=a&&s.date<=b&&s.items.some(function(i){return validSets(i.sets).length})});
+var fmtMonLong=new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric'});
+var fmtMonShort=new Intl.DateTimeFormat('en-GB',{month:'short'});
+function range(per,anchor){
+  var d=parse(anchor),a,b,label;
+  if(per==='week'){a=weekStart(d);b=addDays(a,6);label=fmtShort.format(a)+' – '+fmtShort.format(b)}
+  else if(per==='month'){a=new Date(d.getFullYear(),d.getMonth(),1);b=new Date(d.getFullYear(),d.getMonth()+1,0);label=fmtMonLong.format(a)}
+  else{a=new Date(d.getFullYear(),0,1);b=new Date(d.getFullYear(),11,31);label=String(d.getFullYear())}
+  return {a:a,b:b,ai:iso(a),bi:iso(b),label:label};
+}
+function shiftAnchor(per,anchor,n){
+  var d=parse(anchor);
+  if(per==='week')return iso(addDays(d,7*n));
+  if(per==='month')return iso(new Date(d.getFullYear(),d.getMonth()+n,1));
+  return iso(new Date(d.getFullYear()+n,0,1));
+}
+function rangeStats(ai,bi){
+  var sets=0,v=0;
+  var ss=state.sessions.filter(function(s){return isSaved(s)&&s.date>=ai&&s.date<=bi&&s.items.some(function(i){return validSets(i.sets).length})});
   ss.forEach(function(s){s.items.forEach(function(i){sets+=validSets(i.sets).length;v+=vol(i.sets)})});
   return {ss:ss,sets:sets,vol:v};
+}
+function sessionRow(s,head){
+  var exists=state.days.some(function(x){return x.id===s.dayId});
+  var lines=s.items.map(function(it){var vs=validSets(it.sets);if(!vs.length)return '';var nt=s.notes&&s.notes[it.exId];return '<p>'+esc(it.name)+' · '+vs.length+' sets · top '+setTxt(topSet(it.sets))+'</p>'+(nt&&nt.t.trim()?'<p class="nt">'+esc(nt.t.trim())+'</p>':'')}).join('');
+  var name=(state.days.find(function(x){return x.id===s.dayId})||{name:s.dayName||'Session'}).name;
+  return '<div class="rw"><'+(exists?'button':'div')+' class="row"'+(exists?' data-act="open" data-date="'+s.date+'" data-day="'+s.dayId+'"':'')+'>'+head+'<div><div class="t">'+esc(name)+'</div>'+lines+'</div></'+(exists?'button':'div')+'><button class="mini warn rd" data-act="delwo" data-sid="'+s.id+'" aria-label="Delete workout">Delete</button></div>';
 }
 function cmpTop(a,b){
   if(!b)return {t:'new',c:''};
@@ -387,45 +410,59 @@ function draftsHTML(){
   }).join('');
 }
 function viewWeek(){
-  var ws=parse(ui.wk),a=iso(ws);
-  var cur=weekStats(ws),prev=weekStats(addDays(ws,-7));
-  var isNow=ui.wk===iso(weekStart(new Date()));
+  var per=ui.per||'week',r=range(per,ui.wk);
+  var cur=rangeStats(r.ai,r.bi),pr=range(per,shiftAnchor(per,ui.wk,-1)),prev=rangeStats(pr.ai,pr.bi);
+  var isNow=range(per,todayIso()).ai===r.ai;
   var delta='';
-  if(prev.vol>0&&cur.vol>0){var p=Math.round((cur.vol-prev.vol)/prev.vol*100);delta='<em class="'+(p>=0?'up':'down')+'">'+(p>0?'+':'')+p+'% vs last week</em>'}
-  var html='<div class="wkbar"><button class="sq" data-act="wk" data-n="-1" aria-label="Previous week">‹</button>'+
-    '<div class="lbl">'+fmtShort.format(ws)+' – '+fmtShort.format(addDays(ws,6))+'<small>'+(isNow?'This week':'Mon to Sun')+'</small></div>'+
-    '<button class="sq" data-act="wk" data-n="1" aria-label="Next week">›</button></div>'+
-    (isNow?'':'<p style="margin:-4px 0 12px"><button class="ghost" data-act="wknow">Back to this week</button></p>')+
+  if(prev.vol>0&&cur.vol>0){var p=Math.round((cur.vol-prev.vol)/prev.vol*100);delta='<em class="'+(p>=0?'up':'down')+'">'+(p>0?'+':'')+p+'% vs last '+per+'</em>'}
+  var sub=isNow?'This '+per:(per==='week'?'Mon to Sun':'');
+  var html='<div class="seg full" role="group" aria-label="Period">'+['week','month','year'].map(function(x){return '<button data-act="per" data-p="'+x+'" class="'+(per===x?'on':'')+'">'+x.charAt(0).toUpperCase()+x.slice(1)+'</button>'}).join('')+'</div>'+
+    '<div class="wkbar"><button class="sq" data-act="wk" data-n="-1" aria-label="Previous '+per+'">‹</button>'+
+    '<div class="lbl">'+esc(r.label)+(sub?'<small>'+sub+'</small>':'')+'</div>'+
+    '<button class="sq" data-act="wk" data-n="1" aria-label="Next '+per+'">›</button></div>'+
+    (isNow?'':'<p style="margin:-4px 0 12px"><button class="ghost" data-act="wknow">Back to this '+per+'</button></p>')+
     draftsHTML()+
-    '<div class="tiles"><div class="tile"><span>Sessions</span><b>'+cur.ss.length+'<small>/ '+state.days.length+'</small></b></div>'+
+    '<div class="tiles"><div class="tile"><span>Workouts</span><b>'+cur.ss.length+'</b></div>'+
     '<div class="tile"><span>Sets</span><b>'+cur.sets+'</b></div>'+
     '<div class="tile"><span>Volume</span><b>'+Math.round(cur.vol).toLocaleString('en-GB')+'<small>'+esc(state.unit)+'</small></b>'+delta+'</div></div>';
-  html+='<h2 class="sec">Days</h2>';
-  for(var k=0;k<7;k++){
-    var d=addDays(ws,k),di=iso(d);
-    var ss=cur.ss.filter(function(s){return s.date===di});
-    var head='<div class="d">'+fmtWd.format(d)+'<b>'+d.getDate()+'</b></div>';
-    if(!ss.length){html+='<div class="row rest">'+head+'<div class="t" style="font-weight:500">Rest</div></div>';continue}
-    ss.forEach(function(s){
-      var exists=state.days.some(function(x){return x.id===s.dayId});
-      var lines=s.items.map(function(it){var vs=validSets(it.sets);if(!vs.length)return '';var nt=s.notes&&s.notes[it.exId];return '<p>'+esc(it.name)+' · '+vs.length+' sets · top '+setTxt(topSet(it.sets))+'</p>'+(nt&&nt.t.trim()?'<p class="nt">'+esc(nt.t.trim())+'</p>':'')}).join('');
-      var name=(state.days.find(function(x){return x.id===s.dayId})||{name:s.dayName||'Session'}).name;
-      html+='<div class="rw"><'+(exists?'button':'div')+' class="row"'+(exists?' data-act="open" data-date="'+s.date+'" data-day="'+s.dayId+'"':'')+'>'+head+'<div><div class="t">'+esc(name)+'</div>'+lines+'</div></'+(exists?'button':'div')+'><button class="mini warn rd" data-act="delwo" data-sid="'+s.id+'" aria-label="Delete workout">Delete</button></div>';
+  if(per==='week'){
+    html+='<h2 class="sec">Days</h2>';
+    for(var k=0;k<7;k++){
+      var d=addDays(r.a,k),di=iso(d);
+      var ss=cur.ss.filter(function(s){return s.date===di});
+      var head='<div class="d">'+fmtWd.format(d)+'<b>'+d.getDate()+'</b></div>';
+      if(!ss.length){html+='<div class="row rest">'+head+'<div class="t" style="font-weight:500">Rest</div></div>';continue}
+      ss.forEach(function(s){html+=sessionRow(s,head)});
+    }
+    var best={};
+    cur.ss.forEach(function(s){s.items.forEach(function(it){
+      var t=topSet(it.sets);if(!t)return;var k=norm(it.name);
+      if(!best[k]||better(t,best[k].top))best[k]={name:it.name,top:t};
+    })});
+    var keys=Object.keys(best);
+    if(keys.length){
+      html+='<h2 class="sec">Top set vs last time</h2><div class="cmp">'+keys.map(function(k){
+        var hh=historyFor(best[k].name,r.ai)[0],pt=hh?topSet(hh.sets):null,c=cmpTop(best[k].top,pt);
+        return '<div><span>'+esc(best[k].name)+'</span><span class="v">'+setTxt(best[k].top)+'</span><span class="c '+c.c+'">'+c.t+'</span></div>';
+      }).join('')+'</div>';
+    }else{
+      html+='<p class="empty">Nothing saved this week yet. Log a workout and tap Save workout.</p>';
+    }
+  }else if(per==='month'){
+    html+='<h2 class="sec">Workouts</h2>';
+    if(!cur.ss.length)html+='<p class="empty">Nothing saved this month yet.</p>';
+    cur.ss.slice().sort(function(x,y){return -byDate(x,y)}).forEach(function(s){
+      var d=parse(s.date);
+      html+=sessionRow(s,'<div class="d">'+fmtWd.format(d)+'<b>'+d.getDate()+'</b></div>');
     });
-  }
-  var best={};
-  cur.ss.forEach(function(s){s.items.forEach(function(it){
-    var t=topSet(it.sets);if(!t)return;var k=norm(it.name);
-    if(!best[k]||better(t,best[k].top))best[k]={name:it.name,top:t};
-  })});
-  var keys=Object.keys(best);
-  if(keys.length){
-    html+='<h2 class="sec">Top set vs last time</h2><div class="cmp">'+keys.map(function(k){
-      var h=historyFor(best[k].name,a)[0],pt=h?topSet(h.sets):null,c=cmpTop(best[k].top,pt);
-      return '<div><span>'+esc(best[k].name)+'</span><span class="v">'+setTxt(best[k].top)+'</span><span class="c '+c.c+'">'+c.t+'</span></div>';
-    }).join('')+'</div>';
   }else{
-    html+='<p class="empty">Nothing saved this week yet. Log a workout and tap Save workout.</p>';
+    html+='<h2 class="sec">Months</h2>';
+    for(var m=0;m<12;m++){
+      var md=new Date(r.a.getFullYear(),m,1),mr=range('month',iso(md)),ms=rangeStats(mr.ai,mr.bi);
+      var mh='<div class="d">'+fmtMonShort.format(md)+'<b>'+ms.ss.length+'</b></div>';
+      if(!ms.ss.length){html+='<div class="row rest">'+mh+'<div class="t" style="font-weight:500">No workouts</div></div>';continue}
+      html+='<button class="row" data-act="openmonth" data-d="'+iso(md)+'">'+mh+'<div><div class="t">'+ms.ss.length+(ms.ss.length===1?' workout':' workouts')+'</div><p>'+ms.sets+' sets · '+Math.round(ms.vol).toLocaleString('en-GB')+' '+esc(state.unit)+'</p></div></button>';
+    }
   }
   return html;
 }
@@ -498,7 +535,7 @@ function viewPlan(){
 }
 
 /* ---------- render ---------- */
-var titles={today:'Log',week:'Week',progress:'Progress',plan:'Plan'};
+var titles={today:'Log',week:'History',progress:'Progress',plan:'Plan'};
 var views={today:viewToday,week:viewWeek,progress:viewProgress,plan:viewPlan};
 function render(keep){
   var y=window.scrollY;
@@ -609,7 +646,9 @@ document.addEventListener('click',function(e){
     if(!ss0||!hasSets(ss0))return;
     ss0.saved=(a==='savewo');ss0.pre=false;ss0.dayName=cd.name;if(ss0.saved)carryNotes(ss0);save();render(true);return;
   }
-  if(a==='viewweek'){ui.wk=iso(weekStart(parse(ui.date)));ui.tab='week';render();return}
+  if(a==='viewweek'){ui.per='week';ui.wk=ui.date;ui.tab='week';render();return}
+  if(a==='per'){ui.per=b.dataset.p;render(true);return}
+  if(a==='openmonth'){ui.per='month';ui.wk=b.dataset.d;render();return}
   if(a==='day'){ui.dayId=b.dataset.id;render(true);return}
   if(a==='shiftdate'){ui.date=iso(addDays(parse(ui.date),+b.dataset.n));ui.dayId=defaultDayFor(ui.date);render(true);return}
   if(a==='addset'){
@@ -621,8 +660,8 @@ document.addEventListener('click',function(e){
     card=b.closest('.ex');row=b.closest('.set');n=card.querySelectorAll('.set').length;
     it=ensureItem(card.dataset.ex,n);it.sets.splice(+row.dataset.i,1);save();render(true);return;
   }
-  if(a==='wk'){ui.wk=iso(addDays(parse(ui.wk),7*(+b.dataset.n)));render();return}
-  if(a==='wknow'){ui.wk=iso(weekStart(new Date()));render();return}
+  if(a==='wk'){ui.wk=shiftAnchor(ui.per||'week',ui.wk,+b.dataset.n);render();return}
+  if(a==='wknow'){ui.wk=todayIso();render();return}
   if(a==='open'){ui.date=b.dataset.date;ui.dayId=b.dataset.day;ui.tab='today';render();return}
   if(a==='unit'){state.unit=b.dataset.u;save();render(true);return}
   if(a==='backup'){
