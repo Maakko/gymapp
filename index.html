@@ -349,7 +349,7 @@ function saveBarHTML(){
   return '<button class="solid big" data-act="savewo"'+(has?'':' disabled')+'>Save workout</button>'+(has?'':'<p class="hint">Log at least one set with reps, then save.</p>');
 }
 function viewToday(){
-  if(!state.days.length)return '<p class="empty">Your split is empty. Add a training day in Plan.</p>';
+  if(!state.days.length)return '<p class="empty">Nothing planned yet. Add a training in Plan.</p>';
   if(!ui.dayId||!state.days.some(function(d){return d.id===ui.dayId}))ui.dayId=defaultDayFor(ui.date);
   var day=currentDay();ui.dayId=day.id;
   prefill(day);
@@ -527,7 +527,7 @@ function viewPlan(){
       '<ul>'+exs+'</ul><button class="add" data-act="addex" data-id="'+d.id+'">+ Add exercise</button></section>';
   }).join('');
   return '<p class="hint">Optional: set a default day and the Log opens that training on that weekday. Otherwise it suggests the next one in this order.</p>'+days+
-    '<button class="add" data-act="addday" style="margin-bottom:20px">+ Add training day</button>'+
+    '<button class="add" data-act="addday" style="margin-bottom:20px">+ Add training</button>'+
     '<h2 class="sec">Backup</h2>'+
     '<p class="hint">'+(storageOK?'Your log is stored on this device only, in this browser. If you clear browser data it is gone, so copy a backup now and then.':'This page cannot save on this device right now. Copy a backup after every session.')+'</p>'+
     '<textarea id="bk" aria-label="Backup text" placeholder="Backup text appears here. To restore, paste a backup here."></textarea>'+
@@ -601,7 +601,7 @@ function askNewDay(){
   return new Promise(function(res){
     var m=$('#modal');
     var opts='<option value="">No default weekday</option>'+WD.map(function(n,k){return '<option value="'+k+'">'+n+'</option>'}).join('');
-    m.innerHTML='<div class="scrim"><form class="dlg"><h2>New training day</h2><input id="dlgIn" autocomplete="off" maxlength="40" placeholder="Name, for example Upper body" aria-label="Day name"><label class="lb" for="dlgWd">Default weekday (optional)</label><select class="sel" id="dlgWd">'+opts+'</select><div class="btns"><button type="button" class="ghost" id="dlgNo">Cancel</button><button class="solid">Add</button></div></form></div>';
+    m.innerHTML='<div class="scrim"><form class="dlg"><h2>New training</h2><input id="dlgIn" autocomplete="off" maxlength="40" placeholder="Name, for example Upper body" aria-label="Day name"><label class="lb" for="dlgWd">Default weekday (optional)</label><select class="sel" id="dlgWd">'+opts+'</select><div class="btns"><button type="button" class="ghost" id="dlgNo">Cancel</button><button class="solid">Add</button></div></form></div>';
     var inp=$('#dlgIn');inp.focus();
     m.querySelector('form').onsubmit=function(e){e.preventDefault();var v=inp.value.trim();if(!v)return;var w=$('#dlgWd').value;m.innerHTML='';res({name:v,wd:w===''?null:+w})};
     $('#dlgNo').onclick=function(){m.innerHTML='';res(null)};
