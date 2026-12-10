@@ -63,7 +63,6 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .chip{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--surface);font:600 20px var(--fd);letter-spacing:.03em;text-transform:uppercase}
 .chip.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-.chip small{font:600 11px var(--fb);margin-left:6px;letter-spacing:.04em;opacity:.8}
 .ex{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
 .ex-h{display:flex;align-items:center;gap:10px}
 .ex-h h3{font:600 26px/1.1 var(--fd);letter-spacing:.01em}
@@ -141,6 +140,9 @@ h2.sec{font:600 14px var(--fb);letter-spacing:.08em;text-transform:uppercase;col
 .pday{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px}
 .ph{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap}
 .ph h3{font:600 26px var(--fd);text-transform:uppercase}
+.wdrow{display:flex;align-items:center;gap:10px;margin:2px 0 8px;font-size:14px;color:var(--muted)}
+.wdrow select{flex:1;max-width:220px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px;color:var(--ink)}
+.dlg label.lb{display:block;margin:0 0 4px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .pday ul{list-style:none;margin:0 0 8px;padding:0}
 .pday li{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding:4px 0}
 .tools{display:flex;gap:4px;flex-shrink:0}
@@ -243,9 +245,12 @@ function nextDayId(){
   var i=state.days.findIndex(function(d){return d.id===done[done.length-1].dayId});
   return state.days[(i+1)%state.days.length].id;
 }
+var WD=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+function wdOf(date){return (parse(date).getDay()+6)%7}
+function plannedDayId(date){var m=state.days.find(function(d){return d.weekday===wdOf(date)});return m?m.id:null}
 function defaultDayFor(date){
   var s=state.sessions.find(function(x){return x.date===date&&state.days.some(function(d){return d.id===x.dayId})});
-  return s?s.dayId:nextDayId();
+  return s?s.dayId:(plannedDayId(date)||nextDayId());
 }
 function historyFor(name,before){
   var n=norm(name),out=[];
@@ -296,7 +301,7 @@ function exCard(ex,sess){
   var it=sess?sess.items.find(function(i){return i.exId===ex.id}):null;
   var hist=historyFor(ex.name,ui.date),last=hist[0];
   var lastSets=last?validSets(last.sets):[];
-  var count=it?it.sets.length:Math.min(6,Math.max(3,lastSets.length));
+  var count=it?it.sets.length:1;
   var rows='<div class="sh"><span>Set</span><span>'+esc(state.unit)+'</span><span>Reps</span><span></span></div>';
   for(var i=0;i<count;i++){
     var s=it?it.sets[i]:{w:null,r:null},ph=lastSets[i]||{};
@@ -341,10 +346,9 @@ function viewToday(){
   if(!ui.dayId||!state.days.some(function(d){return d.id===ui.dayId}))ui.dayId=defaultDayFor(ui.date);
   var day=currentDay();ui.dayId=day.id;
   prefill(day);
-  var sess=findSession(ui.date,day.id),next=nextDayId(),isToday=ui.date===todayIso();
+  var sess=findSession(ui.date,day.id),isToday=ui.date===todayIso();
   var chips=state.days.map(function(d){
-    var tag=isToday&&d.id===next&&!findSession(ui.date,d.id)?'<small>next</small>':'';
-    return '<button class="chip'+(d.id===day.id?' on':'')+'" data-act="day" data-id="'+d.id+'">'+esc(d.name)+tag+'</button>';
+    return '<button class="chip'+(d.id===day.id?' on':'')+'" data-act="day" data-id="'+d.id+'">'+esc(d.name)+'</button>';
   }).join('');
   var notes='';
   if(!storageOK)notes+='<p class="note bad">This page cannot save on this device, so entries will be lost when you close it. Copy a backup from Plan often.</p>';
@@ -477,9 +481,10 @@ function viewPlan(){
       '<button class="mini" data-act="downday" data-id="'+d.id+'" aria-label="Move day down"'+(i===state.days.length-1?' disabled':'')+'>↓</button>'+
       '<button class="mini" data-act="renday" data-id="'+d.id+'">Rename</button>'+
       '<button class="mini warn" data-act="delday" data-id="'+d.id+'">Delete</button></span></div>'+
+      '<label class="wdrow"><span>Default day</span><select data-wdfor="'+d.id+'" aria-label="Default weekday for '+esc(d.name)+'"><option value="">Not set</option>'+WD.map(function(n,k){return '<option value="'+k+'"'+(d.weekday===k?' selected':'')+'>'+n+'</option>'}).join('')+'</select></label>'+
       '<ul>'+exs+'</ul><button class="add" data-act="addex" data-id="'+d.id+'">+ Add exercise</button></section>';
   }).join('');
-  return '<p class="hint">Days are used in this order, so the Log tab can suggest what is next.</p>'+days+
+  return '<p class="hint">Optional: give a day a default weekday and the Log tab opens it on that weekday. Without one, the Log tab suggests the next day in this order.</p>'+days+
     '<button class="add" data-act="addday" style="margin-bottom:20px">+ Add training day</button>'+
     '<h2 class="sec">Weight unit</h2><div class="seg"><button data-act="unit" data-u="kg" class="'+(state.unit==='kg'?'on':'')+'">kg</button><button data-act="unit" data-u="lb" class="'+(state.unit==='lb'?'on':'')+'">lb</button></div>'+
     '<p class="hint">Changing the unit only changes the label. Past entries are not converted.</p>'+
@@ -552,6 +557,16 @@ function askExercise(title,day){
     $('#dlgNo').onclick=function(){close(null)};
   });
 }
+function askNewDay(){
+  return new Promise(function(res){
+    var m=$('#modal');
+    var opts='<option value="">No default weekday</option>'+WD.map(function(n,k){return '<option value="'+k+'">'+n+'</option>'}).join('');
+    m.innerHTML='<div class="scrim"><form class="dlg"><h2>New training day</h2><input id="dlgIn" autocomplete="off" maxlength="40" placeholder="Name, for example Upper body" aria-label="Day name"><label class="lb" for="dlgWd">Default weekday (optional)</label><select class="sel" id="dlgWd">'+opts+'</select><div class="btns"><button type="button" class="ghost" id="dlgNo">Cancel</button><button class="solid">Add</button></div></form></div>';
+    var inp=$('#dlgIn');inp.focus();
+    m.querySelector('form').onsubmit=function(e){e.preventDefault();var v=inp.value.trim();if(!v)return;var w=$('#dlgWd').value;m.innerHTML='';res({name:v,wd:w===''?null:+w})};
+    $('#dlgNo').onclick=function(){m.innerHTML='';res(null)};
+  });
+}
 function askConfirm(title,msg,ok){
   return new Promise(function(res){
     var m=$('#modal');
@@ -615,7 +630,7 @@ document.addEventListener('click',function(e){
     return;
   }
   if(a==='addday'){
-    askText('New training day','','Add').then(function(name){if(!name)return;state.days.push({id:uid(),name:name,exercises:[]});touched()});return;
+    askNewDay().then(function(r){if(!r)return;state.days.push({id:uid(),name:r.name,weekday:r.wd,exercises:[]});touched()});return;
   }
   d=dayById(b.dataset.id);if(!d)return;
   if(a==='renday'){askText('Rename day',d.name).then(function(name){if(!name)return;d.name=name;state.sessions.forEach(function(s){if(s.dayId===d.id)s.dayName=name});touched()})}
@@ -659,6 +674,7 @@ document.addEventListener('change',function(e){
   var t=e.target;
   if(t.id==='dateIn'&&t.value){ui.date=t.value;ui.dayId=defaultDayFor(ui.date);render(true)}
   if(t.id==='pxSel'){ui.px=t.value;render(true)}
+  if(t.dataset&&t.dataset.wdfor){var dd=dayById(t.dataset.wdfor);if(dd){dd.weekday=t.value===''?null:+t.value;ui.dayId=null;state.example=false;save();render(true)}}
 });
 
 render();
