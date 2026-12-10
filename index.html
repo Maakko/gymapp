@@ -111,6 +111,9 @@ h2.sec{font:600 14px var(--fb);letter-spacing:.08em;text-transform:uppercase;col
 .row .d b{display:block;font-size:28px;color:var(--ink)}
 .row .t{font-weight:600}
 .row p{margin:2px 0 0;font-size:14px;color:var(--muted)}
+.rw{position:relative}
+.rw .row{padding-right:88px}
+.rw .rd{position:absolute;right:8px;top:8px;min-height:36px}
 .row.rest{background:none;border-style:dashed;color:var(--muted)}
 .cmp{background:var(--surface);border:1px solid var(--line);border-radius:12px}
 .cmp div{display:grid;grid-template-columns:1fr auto auto;gap:12px;padding:10px 12px;border-top:1px solid var(--line);align-items:center}
@@ -338,7 +341,7 @@ function prefill(day){
 function saveBarHTML(){
   var day=currentDay();if(!day)return '';
   var s=findSession(ui.date,day.id),has=!!s&&hasSets(s);
-  if(has&&s.saved)return '<div class="saved"><span>Saved to your week log</span><span class="tools"><button class="mini" data-act="viewweek">View week</button><button class="mini" data-act="reopen">Reopen</button></span></div>';
+  if(has&&s.saved)return '<div class="saved"><span>Saved to your week log</span><span class="tools"><button class="mini" data-act="viewweek">View week</button><button class="mini" data-act="reopen">Reopen</button><button class="mini warn" data-act="delwo" data-sid="'+s.id+'">Delete</button></span></div>';
   return '<button class="solid big" data-act="savewo"'+(has?'':' disabled')+'>Save workout</button>'+(has?'':'<p class="hint">Log at least one set with reps, then save.</p>');
 }
 function viewToday(){
@@ -380,7 +383,7 @@ function draftsHTML(){
   return '<h2 class="sec">Not saved yet</h2>'+dr.map(function(s){
     var d=parse(s.date),name=state.days.find(function(x){return x.id===s.dayId}).name,n=0;
     s.items.forEach(function(i){n+=validSets(i.sets).length});
-    return '<button class="row" data-act="open" data-date="'+s.date+'" data-day="'+s.dayId+'"><div class="d">'+fmtWd.format(d)+'<b>'+d.getDate()+'</b></div><div><div class="t">'+esc(name)+'</div><p>'+n+' sets logged. Open it and tap Save workout.</p></div></button>';
+    return '<div class="rw"><button class="row" data-act="open" data-date="'+s.date+'" data-day="'+s.dayId+'"><div class="d">'+fmtWd.format(d)+'<b>'+d.getDate()+'</b></div><div><div class="t">'+esc(name)+'</div><p>'+n+' sets logged. Open it and tap Save workout.</p></div></button><button class="mini warn rd" data-act="delwo" data-sid="'+s.id+'" aria-label="Discard workout">Discard</button></div>';
   }).join('');
 }
 function viewWeek(){
@@ -407,7 +410,7 @@ function viewWeek(){
       var exists=state.days.some(function(x){return x.id===s.dayId});
       var lines=s.items.map(function(it){var vs=validSets(it.sets);if(!vs.length)return '';var nt=s.notes&&s.notes[it.exId];return '<p>'+esc(it.name)+' · '+vs.length+' sets · top '+setTxt(topSet(it.sets))+'</p>'+(nt&&nt.t.trim()?'<p class="nt">'+esc(nt.t.trim())+'</p>':'')}).join('');
       var name=(state.days.find(function(x){return x.id===s.dayId})||{name:s.dayName||'Session'}).name;
-      html+='<'+(exists?'button':'div')+' class="row"'+(exists?' data-act="open" data-date="'+s.date+'" data-day="'+s.dayId+'"':'')+'>'+head+'<div><div class="t">'+esc(name)+'</div>'+lines+'</div></'+(exists?'button':'div')+'>';
+      html+='<div class="rw"><'+(exists?'button':'div')+' class="row"'+(exists?' data-act="open" data-date="'+s.date+'" data-day="'+s.dayId+'"':'')+'>'+head+'<div><div class="t">'+esc(name)+'</div>'+lines+'</div></'+(exists?'button':'div')+'><button class="mini warn rd" data-act="delwo" data-sid="'+s.id+'" aria-label="Delete workout">Delete</button></div>';
     });
   }
   var best={};
@@ -592,6 +595,14 @@ document.addEventListener('click',function(e){
     var nv=Math.max(0,base+(+b.dataset.d)*stp);
     inp.value=(nv>0||isW)?fmtN(nv):'';
     commitInput(inp);return;
+  }
+  if(a==='delwo'){
+    var tgt=state.sessions.find(function(x){return x.id===b.dataset.sid});if(!tgt)return;
+    var tn=(dayById(tgt.dayId)||{name:tgt.dayName||'This workout'}).name;
+    askConfirm('Delete workout?',tn+' on '+fmtDay.format(parse(tgt.date))+' will be removed, including its sets and notes. This cannot be undone.','Delete').then(function(ok){
+      if(!ok)return;state.sessions=state.sessions.filter(function(x){return x.id!==tgt.id});save();render(true);
+    });
+    return;
   }
   if(a==='savewo'||a==='reopen'){
     var cd=currentDay(),ss0=cd&&findSession(ui.date,cd.id);
