@@ -141,10 +141,12 @@ h2.sec{font:600 14px var(--fb);letter-spacing:.08em;text-transform:uppercase;col
 
 <style>
 .pday{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px}
-.ph{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap}
+.ph{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
 .ph h3{font:600 26px var(--fd);text-transform:uppercase}
-.wdrow{display:flex;align-items:center;gap:10px;margin:2px 0 8px;font-size:14px;color:var(--muted)}
-.wdrow select{flex:1;max-width:220px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 10px;color:var(--ink)}
+.wdrow{position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;margin:2px 0 10px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:15px;color:var(--muted)}
+.wdrow select{flex:1;min-width:0;height:46px;border:0;background:transparent;text-align:right;text-align-last:right;font:600 16px var(--fb);color:var(--accent);-webkit-appearance:none;appearance:none;padding:0 22px 0 0}
+.wdrow select.unset{color:var(--muted);font-weight:500}
+.wdrow svg{position:absolute;right:12px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--muted)}
 .dlg label.lb{display:block;margin:0 0 4px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .pday ul{list-style:none;margin:0 0 8px;padding:0}
 .pday li{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding:4px 0}
@@ -240,7 +242,7 @@ function findSession(date,dayId){return state.sessions.find(function(s){return s
 function isSaved(s){return s.saved===true}
 function hasSets(s){return s.items.some(function(i){return validSets(i.sets).length})}
 function fmtTot(v){return Math.round(v).toLocaleString('en-GB')+' '+state.unit}
-function migrate(s){s.sessions.forEach(function(x){if(x.saved===undefined)x.saved=true});return s}
+function migrate(s){s.unit='kg';s.sessions.forEach(function(x){if(x.saved===undefined)x.saved=true});return s}
 function byDate(a,b){return a.date<b.date?-1:a.date>b.date?1:0}
 function currentDay(){return state.days.find(function(d){return d.id===ui.dayId})||state.days[0]}
 function nextDayId(){
@@ -521,13 +523,11 @@ function viewPlan(){
       '<button class="mini" data-act="downday" data-id="'+d.id+'" aria-label="Move day down"'+(i===state.days.length-1?' disabled':'')+'>↓</button>'+
       '<button class="mini" data-act="renday" data-id="'+d.id+'">Rename</button>'+
       '<button class="mini warn" data-act="delday" data-id="'+d.id+'">Delete</button></span></div>'+
-      '<label class="wdrow"><span>Default day</span><select data-wdfor="'+d.id+'" aria-label="Default weekday for '+esc(d.name)+'"><option value="">Not set</option>'+WD.map(function(n,k){return '<option value="'+k+'"'+(d.weekday===k?' selected':'')+'>'+n+'</option>'}).join('')+'</select></label>'+
+      '<label class="wdrow"><span>Default day</span><select class="'+(d.weekday==null?'unset':'')+'" data-wdfor="'+d.id+'" aria-label="Default weekday for '+esc(d.name)+'"><option value="">Not set</option>'+WD.map(function(n,k){return '<option value="'+k+'"'+(d.weekday===k?' selected':'')+'>'+n+'</option>'}).join('')+'</select>'+DN+'</label>'+
       '<ul>'+exs+'</ul><button class="add" data-act="addex" data-id="'+d.id+'">+ Add exercise</button></section>';
   }).join('');
-  return '<p class="hint">Optional: give a day a default weekday and the Log tab opens it on that weekday. Without one, the Log tab suggests the next day in this order.</p>'+days+
+  return '<p class="hint">Optional: set a default day and the Log opens that training on that weekday. Otherwise it suggests the next one in this order.</p>'+days+
     '<button class="add" data-act="addday" style="margin-bottom:20px">+ Add training day</button>'+
-    '<h2 class="sec">Weight unit</h2><div class="seg"><button data-act="unit" data-u="kg" class="'+(state.unit==='kg'?'on':'')+'">kg</button><button data-act="unit" data-u="lb" class="'+(state.unit==='lb'?'on':'')+'">lb</button></div>'+
-    '<p class="hint">Changing the unit only changes the label. Past entries are not converted.</p>'+
     '<h2 class="sec">Backup</h2>'+
     '<p class="hint">'+(storageOK?'Your log is stored on this device only, in this browser. If you clear browser data it is gone, so copy a backup now and then.':'This page cannot save on this device right now. Copy a backup after every session.')+'</p>'+
     '<textarea id="bk" aria-label="Backup text" placeholder="Backup text appears here. To restore, paste a backup here."></textarea>'+
@@ -663,7 +663,6 @@ document.addEventListener('click',function(e){
   if(a==='wk'){ui.wk=shiftAnchor(ui.per||'week',ui.wk,+b.dataset.n);render();return}
   if(a==='wknow'){ui.wk=todayIso();render();return}
   if(a==='open'){ui.date=b.dataset.date;ui.dayId=b.dataset.day;ui.tab='today';render();return}
-  if(a==='unit'){state.unit=b.dataset.u;save();render(true);return}
   if(a==='backup'){
     var ta=$('#bk');ta.value=JSON.stringify(state);ta.focus();ta.select();
     var msg=$('#bkMsg'),done=function(ok){msg.textContent=ok?'Backup copied. Paste it somewhere safe, for example a note to yourself.':'Select the text above and copy it, then paste it somewhere safe.'};
@@ -675,7 +674,7 @@ document.addEventListener('click',function(e){
     try{obj=JSON.parse(txt)}catch(err){}
     if(!valid(obj)){m2.textContent='That text is not a backup from this app. Paste the full backup text into the box and try again.';return}
     askConfirm('Restore backup','This replaces everything currently in the app with the backup.','Restore').then(function(ok){
-      if(!ok)return;state=migrate(obj);state.unit=state.unit==='lb'?'lb':'kg';ui.dayId=null;save();render();
+      if(!ok)return;state=migrate(obj);state.unit='kg';ui.dayId=null;save();render();
     });
     return;
   }
