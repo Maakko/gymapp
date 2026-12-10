@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Gym log</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -14,6 +14,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
+html,body,button,input,select,textarea,label{touch-action:manipulation}
 /* Layout idea: one narrow column, big condensed numerals for sets, bottom tab bar. */
 :root{--bg:#eceff1;--surface:#fff;--ink:#14181c;--muted:#5b656e;--line:#d8dde1;--accent:#2446e8;--on-accent:#fff;--tint:#e6ebff;--pr:#9a5f00;--up:#17753a;--down:#b3261e;color-scheme:light;--fd:'Barlow Condensed','Arial Narrow',sans-serif;--fb:'Barlow',system-ui,sans-serif}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101316;--surface:#181c20;--ink:#eceff2;--muted:#98a1aa;--line:#2a3036;--accent:#8aa0ff;--on-accent:#0b1020;--tint:#202744;--pr:#e8b44a;--up:#5fd08a;--down:#ff8a80;color-scheme:dark}}
@@ -43,8 +44,8 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 
 <style>
 .tabs{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
-.tabs div{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
-.tab{background:none;border:0;border-top:3px solid transparent;min-height:58px;font:600 18px var(--fd);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.tabs div{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr)}
+.tab{background:none;border:0;border-top:3px solid transparent;min-height:58px;font:600 15px var(--fd);letter-spacing:.04em;touch-action:manipulation;text-transform:uppercase;color:var(--muted)}
 .tab[aria-current="page"]{color:var(--ink);border-top-color:var(--accent)}
 </style>
 <nav class="tabs" aria-label="Sections"><div>
@@ -52,6 +53,7 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
   <button class="tab" data-act="tab" data-tab="week">History</button>
   <button class="tab" data-act="tab" data-tab="progress">Progress</button>
   <button class="tab" data-act="tab" data-tab="plan">Plan</button>
+  <button class="tab" data-act="tab" data-tab="settings">Settings</button>
 </div></nav>
 
 <style>
@@ -248,7 +250,7 @@ function cloudPull(){
     return f.content;
   }).then(function(t){var o=JSON.parse(t);if(!valid(o))throw new Error('The cloud backup is not readable.');return o});
 }
-function autoBackup(){if(sync.tok)cloudPush().then(function(){if(ui.tab==='plan')render(true)},function(){if(ui.tab==='plan')render(true)})}
+function autoBackup(){if(sync.tok)cloudPush().then(function(){if(ui.tab==='settings')render(true)},function(){if(ui.tab==='settings')render(true)})}
 function cloudHTML(){
   var h='<h2 class="sec">Cloud backup</h2>';
   if(!sync.tok){
@@ -398,7 +400,7 @@ function viewToday(){
     return '<button class="chip'+(d.id===day.id?' on':'')+'" data-act="day" data-id="'+d.id+'">'+esc(d.name)+'</button>';
   }).join('');
   var notes='';
-  if(!storageOK)notes+='<p class="note bad">This page cannot save on this device, so entries will be lost when you close it. Copy a backup from Plan often.</p>';
+  if(!storageOK)notes+='<p class="note bad">This page cannot save on this device, so entries will be lost when you close it. Copy a backup from Settings often.</p>';
   var cards=day.exercises.length?day.exercises.map(function(ex){return exCard(ex,sess)}).join(''):'<p class="empty">No exercises in '+esc(day.name)+' yet. Add them in Plan.</p>';
   return notes+
     '<div class="datebar"><button class="sq" data-act="shiftdate" data-n="-1" aria-label="Previous day">‹</button>'+
@@ -565,16 +567,18 @@ function viewPlan(){
       '<ul>'+exs+'</ul><button class="add" data-act="addex" data-id="'+d.id+'">+ Add exercise</button></section>';
   }).join('');
   return '<p class="hint">Optional: set a default day and the Log opens that training on that weekday. Otherwise it suggests the next one in this order.</p>'+days+
-    '<button class="add" data-act="addday" style="margin-bottom:20px">+ Add training</button>'+
-    cloudHTML()+'<h2 class="sec">Manual backup</h2>'+
+    '<button class="add" data-act="addday" style="margin-bottom:20px">+ Add training</button>';
+}
+function viewSettings(){
+  return cloudHTML()+'<h2 class="sec">Manual backup</h2>'+
     '<p class="hint">'+(storageOK?'Your log is stored on this device only, in this browser. If you clear browser data it is gone, so copy a backup now and then.':'This page cannot save on this device right now. Copy a backup after every session.')+'</p>'+
     '<textarea id="bk" aria-label="Backup text" placeholder="Backup text appears here. To restore, paste a backup here."></textarea>'+
     '<div class="btns"><button class="solid" data-act="backup">Copy backup</button><button class="ghost" data-act="restore">Restore from text</button></div><p class="hint" id="bkMsg"></p>';
 }
 
 /* ---------- render ---------- */
-var titles={today:'Log',week:'History',progress:'Progress',plan:'Plan'};
-var views={today:viewToday,week:viewWeek,progress:viewProgress,plan:viewPlan};
+var titles={today:'Log',week:'History',progress:'Progress',plan:'Plan',settings:'Settings'};
+var views={today:viewToday,week:viewWeek,progress:viewProgress,plan:viewPlan,settings:viewSettings};
 function render(keep){
   var y=window.scrollY;
   prune();
@@ -795,6 +799,7 @@ document.addEventListener('change',function(e){
 });
 
 render();
+['gesturestart','gesturechange','gestureend'].forEach(function(t){document.addEventListener(t,function(e){e.preventDefault()})});
 if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}
 })();
 </script>
