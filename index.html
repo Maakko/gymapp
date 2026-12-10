@@ -359,8 +359,6 @@ function viewToday(){
   }).join('');
   var notes='';
   if(!storageOK)notes+='<p class="note bad">This page cannot save on this device, so entries will be lost when you close it. Copy a backup from Plan often.</p>';
-  if(sess&&sess.pre)notes+='<p class="note">Filled in from your last workout. Change what is different, then tap Save workout.</p>';
-  if(state.example)notes+='<p class="note">Example split loaded (Push, Pull, Legs). Change days and exercises in Plan.</p>';
   var cards=day.exercises.length?day.exercises.map(function(ex){return exCard(ex,sess)}).join(''):'<p class="empty">No exercises in '+esc(day.name)+' yet. Add them in Plan.</p>';
   return notes+
     '<div class="datebar"><button class="sq" data-act="shiftdate" data-n="-1" aria-label="Previous day">‹</button>'+
