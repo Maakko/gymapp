@@ -67,7 +67,9 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .ex{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
 .ex-h{display:flex;align-items:center;gap:10px}
 .ex-h h3{font:600 26px/1.1 var(--fd);letter-spacing:.01em}
-.ex-h .rmx{margin-left:auto;min-width:36px;min-height:36px;border:1px solid var(--line);border-radius:8px;background:none;color:var(--muted);font-size:20px;line-height:1}
+.ex-h .rmg{margin-left:auto;display:flex;gap:6px}
+.ex-h .rmx:disabled{opacity:.35}
+.ex-h .rmx{min-width:36px;min-height:36px;border:1px solid var(--line);border-radius:8px;background:none;color:var(--muted);font-size:20px;line-height:1}
 .pr{font:700 13px var(--fb);letter-spacing:.06em;color:var(--pr);border:1.5px solid var(--pr);border-radius:6px;padding:1px 6px}
 .last{margin:4px 0 10px;font-size:14px;color:var(--muted)}
 .set{display:grid;grid-template-columns:26px 1fr 1fr 44px;gap:8px;align-items:center;margin-bottom:8px}
@@ -354,6 +356,7 @@ function ensureItem(exId,count){
 
 /* ---------- views ---------- */
 function exCard(ex,sess){
+  var dd=currentDay(),pos=dd?dd.exercises.findIndex(function(x){return x.id===ex.id}):-1,first=pos<=0,lastEx=!dd||pos>=dd.exercises.length-1;
   var it=sess?sess.items.find(function(i){return i.exId===ex.id}):null;
   var hist=historyFor(ex.name,ui.date),last=hist[0];
   var lastSets=last?validSets(last.sets):[];
@@ -371,7 +374,7 @@ function exCard(ex,sess){
   var nt=sess&&sess.notes&&sess.notes[ex.id];
   var noteTxt=nt?nt.t:(last?last.note:'');
   var carried=!nt&&last&&last.note;
-  return '<section class="ex" data-ex="'+ex.id+'"><div class="ex-h"><h3>'+esc(ex.name)+'</h3><span class="pr"'+(pr?'':' hidden')+'>PR</span><button class="rmx" data-act="logdelex" data-ex="'+ex.id+'" aria-label="Remove '+esc(ex.name)+'">×</button></div>'+
+  return '<section class="ex" data-ex="'+ex.id+'"><div class="ex-h"><h3>'+esc(ex.name)+'</h3><span class="pr"'+(pr?'':' hidden')+'>PR</span><span class="rmg"><button class="rmx" data-act="logupex" data-ex="'+ex.id+'" aria-label="Move '+esc(ex.name)+' up"'+(first?' disabled':'')+'>↑</button><button class="rmx" data-act="logdownex" data-ex="'+ex.id+'" aria-label="Move '+esc(ex.name)+' down"'+(lastEx?' disabled':'')+'>↓</button><button class="rmx" data-act="logdelex" data-ex="'+ex.id+'" aria-label="Remove '+esc(ex.name)+'">×</button></span></div>'+
     '<p class="last">'+esc(lastTxt)+'</p>'+rows+'<button class="add" data-act="addset">+ Add set</button><div class="tot"><span>Total lifted</span><b>'+fmtTot(it?vol(it.sets):0)+'</b></div>'+
     '<label class="cm"><span class="cml">'+(carried?'Note · from '+fmtShort.format(parse(last.date)):'Note')+'</span><textarea class="cm-in" rows="2" maxlength="300" placeholder="Add a note" aria-label="Note for '+esc(ex.name)+'">'+esc(noteTxt)+'</textarea></label></section>';
 }
@@ -776,6 +779,10 @@ document.addEventListener('click',function(e){
   if(a==='logaddex'){
     var ld=currentDay();if(!ld)return;
     askExercise('Add to '+ld.name,ld).then(function(name){if(!name)return;ld.exercises.push({id:uid(),name:name});touched()});return;
+  }
+  if(a==='logupex'||a==='logdownex'){
+    var md=currentDay(),mx=md&&md.exercises.find(function(x){return x.id===b.dataset.ex});if(!mx)return;
+    move(md.exercises,md.exercises.indexOf(mx),a==='logupex'?-1:1);touched();return;
   }
   if(a==='logdelex'){
     var ld2=currentDay(),lx=ld2&&ld2.exercises.find(function(x){return x.id===b.dataset.ex});if(!lx)return;
