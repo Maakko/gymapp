@@ -67,6 +67,7 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .ex{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
 .ex-h{display:flex;align-items:center;gap:10px}
 .ex-h h3{font:600 26px/1.1 var(--fd);letter-spacing:.01em}
+.ex-h .rmx{margin-left:auto;min-width:36px;min-height:36px;border:1px solid var(--line);border-radius:8px;background:none;color:var(--muted);font-size:20px;line-height:1}
 .pr{font:700 13px var(--fb);letter-spacing:.06em;color:var(--pr);border:1.5px solid var(--pr);border-radius:6px;padding:1px 6px}
 .last{margin:4px 0 10px;font-size:14px;color:var(--muted)}
 .set{display:grid;grid-template-columns:26px 1fr 1fr 44px;gap:8px;align-items:center;margin-bottom:8px}
@@ -370,7 +371,7 @@ function exCard(ex,sess){
   var nt=sess&&sess.notes&&sess.notes[ex.id];
   var noteTxt=nt?nt.t:(last?last.note:'');
   var carried=!nt&&last&&last.note;
-  return '<section class="ex" data-ex="'+ex.id+'"><div class="ex-h"><h3>'+esc(ex.name)+'</h3><span class="pr"'+(pr?'':' hidden')+'>PR</span></div>'+
+  return '<section class="ex" data-ex="'+ex.id+'"><div class="ex-h"><h3>'+esc(ex.name)+'</h3><span class="pr"'+(pr?'':' hidden')+'>PR</span><button class="rmx" data-act="logdelex" data-ex="'+ex.id+'" aria-label="Remove '+esc(ex.name)+'">×</button></div>'+
     '<p class="last">'+esc(lastTxt)+'</p>'+rows+'<button class="add" data-act="addset">+ Add set</button><div class="tot"><span>Total lifted</span><b>'+fmtTot(it?vol(it.sets):0)+'</b></div>'+
     '<label class="cm"><span class="cml">'+(carried?'Note · from '+fmtShort.format(parse(last.date)):'Note')+'</span><textarea class="cm-in" rows="2" maxlength="300" placeholder="Add a note" aria-label="Note for '+esc(ex.name)+'">'+esc(noteTxt)+'</textarea></label></section>';
 }
@@ -407,12 +408,12 @@ function viewToday(){
   }).join('');
   var notes='';
   if(!storageOK)notes+='<p class="note bad">This page cannot save on this device, so entries will be lost when you close it. Copy a backup from Settings often.</p>';
-  var cards=day.exercises.length?day.exercises.map(function(ex){return exCard(ex,sess)}).join(''):'<p class="empty">No exercises in '+esc(day.name)+' yet. Add them in Plan.</p>';
+  var cards=day.exercises.length?day.exercises.map(function(ex){return exCard(ex,sess)}).join(''):'<p class="empty">No exercises in '+esc(day.name)+' yet. Tap Add exercise below.</p>';
   return notes+
     '<div class="datebar"><button class="sq" data-act="shiftdate" data-n="-1" aria-label="Previous day">‹</button>'+
     '<label class="dl"><span>'+fmtDay.format(parse(ui.date))+(isToday?' · Today':'')+'</span><input type="date" id="dateIn" value="'+ui.date+'" aria-label="Choose date"></label>'+
     '<button class="sq" data-act="shiftdate" data-n="1" aria-label="Next day">›</button></div>'+
-    '<div class="chips">'+chips+'</div>'+cards+'<p id="sum">'+summaryHTML()+'</p><div id="savebar">'+saveBarHTML()+'</div>';
+    '<div class="chips">'+chips+'</div>'+cards+'<button class="add" data-act="logaddex" style="margin-bottom:12px">+ Add exercise</button><p id="sum">'+summaryHTML()+'</p><div id="savebar">'+saveBarHTML()+'</div>';
 }
 var fmtMonLong=new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric'});
 var fmtMonShort=new Intl.DateTimeFormat('en-GB',{month:'short'});
@@ -771,6 +772,14 @@ document.addEventListener('click',function(e){
       if(!ok)return;state=migrate(obj);state.unit='kg';ui.dayId=null;save();render();
     });
     return;
+  }
+  if(a==='logaddex'){
+    var ld=currentDay();if(!ld)return;
+    askExercise('Add to '+ld.name,ld).then(function(name){if(!name)return;ld.exercises.push({id:uid(),name:name});touched()});return;
+  }
+  if(a==='logdelex'){
+    var ld2=currentDay(),lx=ld2&&ld2.exercises.find(function(x){return x.id===b.dataset.ex});if(!lx)return;
+    askConfirm('Remove '+lx.name+'?','It leaves '+ld2.name+' from now on. Sets you already logged stay in your history.','Remove').then(function(ok){if(!ok)return;ld2.exercises=ld2.exercises.filter(function(x){return x.id!==lx.id});touched()});return;
   }
   if(a==='addday'){
     askNewDay().then(function(r){if(!r)return;state.days.push({id:uid(),name:r.name,weekday:r.wd,exercises:[]});touched()});return;
