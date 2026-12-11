@@ -295,6 +295,13 @@ function hasSets(s){return s.items.some(function(i){return validSets(i.sets).len
 function fmtTot(v){return Math.round(v).toLocaleString('en-GB')+' '+state.unit}
 function migrate(s){s.unit='kg';s.sessions.forEach(function(x){if(x.saved===undefined)x.saved=true});return s}
 function byDate(a,b){return a.date<b.date?-1:a.date>b.date?1:0}
+function dayExs(day){var ss=day&&findSession(ui.date,day.id);return ss&&ss.exs?ss.exs:(day?day.exercises:[])}
+function sessExs(day){
+  var ss=findSession(ui.date,day.id);
+  if(!ss){ss={id:uid(),date:ui.date,dayId:day.id,dayName:day.name,saved:false,pre:true,items:[],notes:{}};state.sessions.push(ss)}
+  if(!ss.exs)ss.exs=day.exercises.map(function(e){return {id:e.id,name:e.name}});
+  return ss;
+}
 function currentDay(){return state.days.find(function(d){return d.id===ui.dayId})||state.days[0]}
 function nextDayId(){
   if(!state.days.length)return null;
@@ -326,9 +333,9 @@ function isPR(name,sets,date){
   return cur>0&&cur>prev;
 }
 function prune(){
-  state.sessions=state.sessions.filter(function(s){return !(s.pre&&!s.saved)});
+  state.sessions=state.sessions.filter(function(s){return !(s.pre&&!s.saved&&!s.exs)});
   state.sessions.forEach(function(s){s.items=s.items.filter(function(i){return i.sets.some(function(x){return x.w!=null||x.r!=null})})});
-  state.sessions=state.sessions.filter(function(s){return s.items.length||(s.notes&&Object.keys(s.notes).length)});
+  state.sessions=state.sessions.filter(function(s){return s.items.length||s.exs||(s.notes&&Object.keys(s.notes).length)});
 }
 function ensureSession(){
   var day=currentDay();
@@ -347,7 +354,7 @@ function carryNotes(s){
 }
 function ensureItem(exId,count){
   var day=currentDay();
-  var ex=day.exercises.find(function(e){return e.id===exId});
+  var ex=dayExs(day).find(function(e){return e.id===exId});
   var sess=ensureSession();
   var it=sess.items.find(function(i){return i.exId===exId});
   if(!it){it={exId:exId,name:ex.name,sets:[]};for(var k=0;k<count;k++)it.sets.push({w:null,r:null});sess.items.push(it)}
@@ -356,7 +363,7 @@ function ensureItem(exId,count){
 
 /* ---------- views ---------- */
 function exCard(ex,sess){
-  var dd=currentDay(),pos=dd?dd.exercises.findIndex(function(x){return x.id===ex.id}):-1,first=pos<=0,lastEx=!dd||pos>=dd.exercises.length-1;
+  var dl=dayExs(currentDay()),pos=dl.findIndex(function(x){return x.id===ex.id}),first=pos<=0,lastEx=pos>=dl.length-1;
   var it=sess?sess.items.find(function(i){return i.exId===ex.id}):null;
   var hist=historyFor(ex.name,ui.date),last=hist[0];
   var lastSets=last?validSets(last.sets):[];
@@ -388,7 +395,7 @@ function summaryHTML(){
 function prefill(day){
   if(findSession(ui.date,day.id))return;
   var items=[];
-  day.exercises.forEach(function(ex){
+  dayExs(day).forEach(function(ex){
     var h=historyFor(ex.name,ui.date)[0];
     if(h)items.push({exId:ex.id,name:ex.name,sets:validSets(h.sets).map(function(s){return {w:s.w,r:s.r}})});
   });
@@ -411,7 +418,7 @@ function viewToday(){
   }).join('');
   var notes='';
   if(!storageOK)notes+='<p class="note bad">This page cannot save on this device, so entries will be lost when you close it. Copy a backup from Settings often.</p>';
-  var cards=day.exercises.length?day.exercises.map(function(ex){return exCard(ex,sess)}).join(''):'<p class="empty">No exercises in '+esc(day.name)+' yet. Tap Add exercise below.</p>';
+  var dexs=dayExs(day),cards=dexs.length?dexs.map(function(ex){return exCard(ex,sess)}).join(''):'<p class="empty">No exercises in '+esc(day.name)+' yet. Tap Add exercise below.</p>';
   return notes+
     '<div class="datebar"><button class="sq" data-act="shiftdate" data-n="-1" aria-label="Previous day">‹</button>'+
     '<label class="dl"><span>'+fmtDay.format(parse(ui.date))+(isToday?' · Today':'')+'</span><input type="date" id="dateIn" value="'+ui.date+'" aria-label="Choose date"></label>'+
@@ -778,15 +785,15 @@ document.addEventListener('click',function(e){
   }
   if(a==='logaddex'){
     var ld=currentDay();if(!ld)return;
-    askExercise('Add to '+ld.name,ld).then(function(name){if(!name)return;ld.exercises.push({id:uid(),name:name});touched()});return;
+    askExercise('Add to today',{exercises:dayExs(ld)}).then(function(name){if(!name)return;var ss=sessExs(ld);ss.exs.push({id:uid(),name:name});touched()});return;
   }
   if(a==='logupex'||a==='logdownex'){
-    var md=currentDay(),mx=md&&md.exercises.find(function(x){return x.id===b.dataset.ex});if(!mx)return;
-    move(md.exercises,md.exercises.indexOf(mx),a==='logupex'?-1:1);touched();return;
+    var md=currentDay();if(!md)return;var ms=sessExs(md),mx=ms.exs.find(function(x){return x.id===b.dataset.ex});if(!mx)return;
+    move(ms.exs,ms.exs.indexOf(mx),a==='logupex'?-1:1);touched();return;
   }
   if(a==='logdelex'){
-    var ld2=currentDay(),lx=ld2&&ld2.exercises.find(function(x){return x.id===b.dataset.ex});if(!lx)return;
-    askConfirm('Remove '+lx.name+'?','It leaves '+ld2.name+' from now on. Sets you already logged stay in your history.','Remove').then(function(ok){if(!ok)return;ld2.exercises=ld2.exercises.filter(function(x){return x.id!==lx.id});touched()});return;
+    var ld2=currentDay(),lx=ld2&&dayExs(ld2).find(function(x){return x.id===b.dataset.ex});if(!lx)return;
+    askConfirm('Remove '+lx.name+'?','Only from today\'s workout. Your plan stays the same. Any sets entered for it today are discarded.','Remove').then(function(ok){if(!ok)return;var ss=sessExs(ld2);ss.exs=ss.exs.filter(function(x){return x.id!==lx.id});ss.items=ss.items.filter(function(i){return i.exId!==lx.id});if(ss.notes)delete ss.notes[lx.id];touched()});return;
   }
   if(a==='addday'){
     askNewDay().then(function(r){if(!r)return;state.days.push({id:uid(),name:r.name,weekday:r.wd,exercises:[]});touched()});return;
@@ -822,7 +829,7 @@ document.addEventListener('input',function(e){
 });
 function commitNote(t){
   var card=t.closest('.ex'),sess=ensureSession();
-  var ex=currentDay().exercises.find(function(x){return x.id===card.dataset.ex});
+  var ex=dayExs(currentDay()).find(function(x){return x.id===card.dataset.ex});
   sess.notes=sess.notes||{};
   sess.notes[ex.id]={n:ex.name,t:t.value};
   save();
