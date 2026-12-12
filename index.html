@@ -334,6 +334,14 @@ function timerHTML(sess){
     (run?'<button class="ghost" data-act="tmreset">Reset</button>':'<button class="solid" data-act="tmstart">Start timer</button>')+'</div>';
 }
 setInterval(function(){var el=document.getElementById('tm');if(el&&el.dataset.t0){var sd=state.sessions.find(function(x){return x.t0===+el.dataset.t0});el.textContent=fmtClock((Date.now()-el.dataset.t0)/1000+(sd&&sd.dur||0))}},1000);
+function fillPre(ss){
+  if(!ss.pre)return;
+  (ss.exs||[]).forEach(function(ex){
+    if(ss.items.some(function(i){return i.exId===ex.id}))return;
+    var h=historyFor(ex.name,ss.date)[0];
+    if(h)ss.items.push({exId:ex.id,name:ex.name,sets:validSets(h.sets).map(function(x){return {w:x.w,r:x.r}})});
+  });
+}
 function sessExs(day){
   var ss=findSession(ui.date,day.id);
   if(!ss){ss={id:uid(),date:ui.date,dayId:day.id,dayName:day.name,saved:false,pre:true,items:[],notes:{}};state.sessions.push(ss)}
@@ -406,7 +414,7 @@ function exCard(ex,sess){
   var it=sess?sess.items.find(function(i){return i.exId===ex.id}):null;
   var hist=historyFor(ex.name,ui.date),last=hist[0];
   var lastSets=last?validSets(last.sets):[];
-  var count=it?it.sets.length:1;
+  var count=it?it.sets.length:Math.max(1,lastSets.length);
   var rows='<div class="sh"><span>Set</span><span>'+esc(state.unit)+'</span><span>Reps</span><span></span></div>';
   for(var i=0;i<count;i++){
     var s=it?it.sets[i]:{w:null,r:null},ph=lastSets[i]||{};
@@ -828,12 +836,12 @@ document.addEventListener('click',function(e){
   }
   if(a==='pickday'){
     var pd=dayById(b.dataset.id);if(!pd)return;ui.dayId=pd.id;
-    var ps=sessExs(pd);if(!ps.exs.length)ps.exs=pd.exercises.map(function(e){return {id:e.id,name:e.name}});
+    var ps=sessExs(pd);if(!ps.exs.length)ps.exs=pd.exercises.map(function(e){return {id:e.id,name:e.name}});fillPre(ps);
     touched();return;
   }
   if(a==='pickfree'){
     var fd=currentDay();if(!fd)return;
-    askExercise('Add exercise',{exercises:[]}).then(function(name){if(!name)return;var fs=sessExs(fd);fs.exs=[{id:uid(),name:name}];touched()});return;
+    askExercise('Add exercise',{exercises:[]}).then(function(name){if(!name)return;var fs=sessExs(fd);fs.exs=[{id:uid(),name:name}];fs.items=[];fillPre(fs);touched()});return;
   }
   if(a==='tmstart'){
     var td=currentDay();if(!td)return;var ts=findSession(ui.date,td.id);
@@ -889,7 +897,7 @@ document.addEventListener('click',function(e){
   }
   if(a==='logaddex'){
     var ld=currentDay();if(!ld)return;
-    askExercise('Add to today',{exercises:dayExs(ld)}).then(function(name){if(!name)return;var ss=sessExs(ld);ss.exs.push({id:uid(),name:name});touched()});return;
+    askExercise('Add to today',{exercises:dayExs(ld)}).then(function(name){if(!name)return;var ss=sessExs(ld);ss.exs.push({id:uid(),name:name});fillPre(ss);touched()});return;
   }
   if(a==='logupex'||a==='logdownex'){
     var md=currentDay();if(!md)return;var ms=sessExs(md),mx=ms.exs.find(function(x){return x.id===b.dataset.ex});if(!mx)return;
