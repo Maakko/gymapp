@@ -214,6 +214,10 @@ textarea#bk{width:100%;min-height:96px;border:1px solid var(--line);border-radiu
 .pl{max-height:36vh;overflow-y:auto;border:1px solid var(--line);border-radius:10px;background:var(--bg);margin-bottom:12px}
 .pi{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:44px;padding:6px 12px;border:0;border-top:1px solid var(--line);background:none;text-align:left;font-weight:500}
 .pi:first-child{border-top:0}
+.pr2{display:flex;border-top:1px solid var(--line)}
+.pr2:first-child{border-top:0}
+.pr2 .pi{border-top:0;flex:1}
+.pdel{flex:none;min-width:48px;border:0;border-left:1px solid var(--line);background:none;color:var(--down);font-size:22px}
 .eqf{display:flex;gap:6px;overflow-x:auto;margin:8px 0;padding-bottom:2px}
 .eqb{flex:none;min-height:34px;padding:0 12px;border-radius:17px;border:1px solid var(--line);background:var(--surface);font-size:14px;font-weight:600}
 .eqb.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
@@ -716,7 +720,8 @@ function exerciseOptions(day){
   state.days.forEach(function(d){d.exercises.forEach(function(e){mine.push(e.name)})});
   state.sessions.forEach(function(s){s.items.forEach(function(i){mine.push(i.name)})});
   var stdKeys={};STD.forEach(function(x){stdKeys[norm(x[0])]=1});
-  mine.forEach(function(n){if(!stdKeys[norm(n)])add(n,'Yours')});
+  var hid={};(state.hidden||[]).forEach(function(k){hid[k]=1});
+  mine.forEach(function(n){if(!stdKeys[norm(n)]&&!hid[norm(n)])add(n,'Yours')});
   STD.forEach(function(x){add(x[0],x[1],x[2])});
   return {list:list,have:have};
 }
@@ -725,7 +730,7 @@ function askExercise(title,day){
     var m=$('#modal'),o=exerciseOptions(day);
     m.innerHTML='<div class="scrim top"><form class="dlg"><h2>'+esc(title)+'</h2><input id="dlgIn" autocomplete="off" maxlength="40" placeholder="Search, or type a new exercise" aria-label="Exercise name"><div class="eqf" id="eqf"></div><div class="pl" id="pl"></div><div class="btns"><button type="button" class="ghost" id="dlgNo">Cancel</button><button class="solid">Add</button></div></form></div>';
     var inp=$('#dlgIn'),pl=$('#pl'),eqf=$('#eqf'),eq='';
-    function close(v){m.innerHTML='';res(v)}
+    function close(v){m.innerHTML='';if(v&&state.hidden){var hk=norm(v);state.hidden=state.hidden.filter(function(k){return k!==hk});save()}res(v)}
     function drawEq(){eqf.innerHTML=['','Barbell','Dumbbell','Machine','Cable','Bodyweight'].map(function(e){return '<button type="button" class="eqb'+(e===eq?' on':'')+'" data-eq="'+e+'">'+(e||'All')+'</button>'}).join('')}
     eqf.onclick=function(e){var b=e.target.closest('.eqb');if(!b)return;eq=b.dataset.eq;drawEq();draw()};
     drawEq();
@@ -736,13 +741,17 @@ function askExercise(title,day){
       if(q&&o.have[q])nw='<p class="pn">'+esc(inp.value.trim())+' is already in this day.</p>';
       else if(q&&!exact(q))nw='<button type="button" class="pi new" data-name="'+esc(inp.value.trim())+'"><span>Add “'+esc(inp.value.trim())+'” as a new exercise</span></button>';
       o.list.filter(function(x){return (!q||norm(x.name).indexOf(q)>-1)&&(!eq||x.eq===eq)}).forEach(function(x){
-        html+='<button type="button" class="pi" data-name="'+esc(x.name)+'"><span>'+esc(x.name)+'</span><small>'+esc(x.group)+(x.eq?' · '+esc(x.eq):'')+'</small></button>';
+        var one='<button type="button" class="pi" data-name="'+esc(x.name)+'"><span>'+esc(x.name)+'</span><small>'+esc(x.group)+(x.eq?' · '+esc(x.eq):'')+'</small></button>';
+        html+=x.group==='Yours'?'<div class="pr2">'+one+'<button type="button" class="pdel" data-del="'+esc(x.name)+'" aria-label="Delete '+esc(x.name)+' from the list">×</button></div>':one;
       });
       pl.innerHTML=html+nw||'<p class="pn">No matches.</p>';
     }
     draw();
     inp.addEventListener('input',draw);
-    pl.onclick=function(e){var b=e.target.closest('.pi');if(b)close(b.dataset.name)};
+    pl.onclick=function(e){
+      var dl=e.target.closest('.pdel');
+      if(dl){var nm=dl.dataset.del,k=norm(nm);state.hidden=(state.hidden||[]);if(state.hidden.indexOf(k)<0)state.hidden.push(k);o.list=o.list.filter(function(x){return norm(x.name)!==k});save();draw();autoBackup();return}
+      var b=e.target.closest('.pi');if(b)close(b.dataset.name)};
     m.querySelector('form').onsubmit=function(e){
       e.preventDefault();
       var v=inp.value.trim();if(!v)return;
