@@ -376,7 +376,7 @@ function findSession(date,dayId){return state.sessions.find(function(s){return s
 function isSaved(s){return s.saved===true}
 function hasSets(s){return s.items.some(function(i){return validSets(i.sets).length})}
 function fmtTot(v){return Math.round(v).toLocaleString('en-GB')+' '+state.unit}
-function migrate(s){s.unit='kg';if(!s.prefs)s.prefs={};s.sessions.forEach(function(x){if(x.saved===undefined)x.saved=true});return s}
+function migrate(s){s.unit='kg';s.days.forEach(function(d){d.weekday=null});if(!s.prefs)s.prefs={};s.sessions.forEach(function(x){if(x.saved===undefined)x.saved=true});return s}
 function byDate(a,b){return a.date<b.date?-1:a.date>b.date?1:0}
 function dayExs(day){var ss=day&&findSession(ui.date,day.id);return ss&&ss.exs?ss.exs:(day?day.exercises:[])}
 function dayChosen(date){return state.sessions.some(function(s){return s.date===date&&(s.chosen||!s.pre)})}
@@ -718,10 +718,9 @@ function viewPlan(){
       '<button class="mini" data-act="downday" data-id="'+d.id+'" aria-label="Move day down"'+(i===state.days.length-1?' disabled':'')+'>↓</button>'+
       '<button class="mini" data-act="renday" data-id="'+d.id+'">Rename</button>'+
       '<button class="mini warn" data-act="delday" data-id="'+d.id+'">Delete</button></span></div>'+
-      '<label class="wdrow"><span>Default day</span><select class="'+(d.weekday==null?'unset':'')+'" data-wdfor="'+d.id+'" aria-label="Default weekday for '+esc(d.name)+'"><option value="">Not set</option>'+WD.map(function(n,k){return '<option value="'+k+'"'+(d.weekday===k?' selected':'')+'>'+n+'</option>'}).join('')+'</select>'+DN+'</label>'+
       '<ul>'+exs+'</ul><button class="add" data-act="addex" data-id="'+d.id+'">+ Add exercise</button></section>';
   }).join('');
-  return '<p class="hint">Optional: set a default day and the Log opens that training on that weekday. Otherwise it suggests the next one in this order.</p>'+days+
+  return '<p class="hint">The Log suggests the next training in this order.</p>'+days+
     '<button class="add" data-act="addday" style="margin-bottom:20px">+ Add training</button>';
 }
 function segHTML(key,opts,cur){
@@ -739,7 +738,7 @@ function buildCSV(){
   });
   return rows.map(function(r){return r.map(csvCell).join(',')}).join('\n');
 }
-var APP_VERSION='1.0.0';
+var APP_VERSION='1.0.1';
 function viewSettings(){
   var P=function(k,d){return pref(k,d)};
   var nSaved=state.sessions.filter(isSaved).length;
@@ -837,10 +836,9 @@ function askExercise(title,day){
 function askNewDay(){
   return new Promise(function(res){
     var m=$('#modal');
-    var opts='<option value="">No default weekday</option>'+WD.map(function(n,k){return '<option value="'+k+'">'+n+'</option>'}).join('');
-    m.innerHTML='<div class="scrim"><form class="dlg"><h2>New training</h2><input id="dlgIn" autocomplete="off" maxlength="40" placeholder="Name, for example Upper body" aria-label="Day name"><label class="lb" for="dlgWd">Default weekday (optional)</label><select class="sel" id="dlgWd">'+opts+'</select><div class="btns"><button type="button" class="ghost" id="dlgNo">Cancel</button><button class="solid">Add</button></div></form></div>';
+    m.innerHTML='<div class="scrim"><form class="dlg"><h2>New training</h2><input id="dlgIn" autocomplete="off" maxlength="40" placeholder="Name, for example Upper body" aria-label="Day name"><div class="btns"><button type="button" class="ghost" id="dlgNo">Cancel</button><button class="solid">Add</button></div></form></div>';
     var inp=$('#dlgIn');inp.focus();
-    m.querySelector('form').onsubmit=function(e){e.preventDefault();var v=inp.value.trim();if(!v)return;var w=$('#dlgWd').value;m.innerHTML='';res({name:v,wd:w===''?null:+w})};
+    m.querySelector('form').onsubmit=function(e){e.preventDefault();var v=inp.value.trim();if(!v)return;m.innerHTML='';res({name:v,wd:null})};
     $('#dlgNo').onclick=function(){m.innerHTML='';res(null)};
   });
 }
