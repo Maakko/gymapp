@@ -739,6 +739,7 @@ function buildCSV(){
   });
   return rows.map(function(r){return r.map(csvCell).join(',')}).join('\n');
 }
+var APP_VERSION='1.0.0';
 function viewSettings(){
   var P=function(k,d){return pref(k,d)};
   var nSaved=state.sessions.filter(isSaved).length;
@@ -756,7 +757,7 @@ function viewSettings(){
     '<div class="btns"><button class="solid" data-act="csv">Export CSV</button></div><p class="hint" id="csvMsg"></p>'+
     '<h2 class="sec">Erase all data</h2><p class="hint">Removes every workout, your plan and your settings from this phone and starts fresh.</p>'+
     '<div class="btns"><button class="ghost danger" data-act="erase">Erase all data</button></div>'+
-    '<h2 class="sec">About</h2><p class="hint">Brudi · '+nSaved+' saved '+(nSaved===1?'workout':'workouts')+' · '+state.days.length+' training '+(state.days.length===1?'day':'days')+'</p>';
+    '<h2 class="sec">About</h2><p class="hint"><b>Brudi</b> · version '+APP_VERSION+'</p><p class="hint">Made by Maakko</p><p class="hint">'+nSaved+' saved '+(nSaved===1?'workout':'workouts')+' · '+state.days.length+' training '+(state.days.length===1?'day':'days')+'</p>';
 }
 
 /* ---------- render ---------- */
