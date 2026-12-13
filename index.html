@@ -192,6 +192,7 @@ h2.sec{font:600 14px var(--fb);letter-spacing:.08em;text-transform:uppercase;col
 .mini{min-width:40px;min-height:40px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:none;font-size:14px;font-weight:600}
 .mini:disabled{opacity:.3}
 .mini.warn{color:var(--down)}
+.ghost.danger{color:var(--down);border-color:var(--down)}
 .seg.full{display:flex;width:100%;margin-bottom:12px}
 .seg.full button{flex:1}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
@@ -252,7 +253,7 @@ function pad(n){return n<10?'0'+n:''+n}
 function iso(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
 function parse(s){var p=s.split('-').map(Number);return new Date(p[0],p[1]-1,p[2])}
 function addDays(d,n){var x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()+n);return x}
-function weekStart(d){var x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));return x}
+function weekStart(d){var x=new Date(d.getFullYear(),d.getMonth(),d.getDate());var off=(typeof state!=='undefined'&&state.prefs&&state.prefs.wk==='sun')?x.getDay():(x.getDay()+6)%7;x.setDate(x.getDate()-off);return x}
 var fmtDay=new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short'});
 var fmtShort=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short'});
 var fmtWd=new Intl.DateTimeFormat('en-GB',{weekday:'short'});
@@ -348,6 +349,20 @@ function defaults(){return {v:1,unit:'kg',example:true,sessions:[],days:[
   mk('Legs',['Squat','Romanian deadlift','Leg press','Standing calf raise'])]}}
 probe();
 var state=load()||defaults();
+if(!state.prefs)state.prefs={};
+function pref(k,d){var v=state.prefs&&state.prefs[k];return v==null?d:v}
+function stepW(){return +pref('step',2.5)||2.5}
+function applyTheme(){var t=pref('theme','auto'),r=document.documentElement;if(t==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',t)}
+var wakeLock=null;
+function applyWake(){
+  try{
+    if(!pref('awake',false)){if(wakeLock){wakeLock.release();wakeLock=null}return}
+    if(!navigator.wakeLock||document.visibilityState!=='visible'||wakeLock)return;
+    navigator.wakeLock.request('screen').then(function(l){wakeLock=l;l.addEventListener('release',function(){wakeLock=null})},function(){});
+  }catch(e){}
+}
+document.addEventListener('visibilitychange',applyWake);
+applyTheme();applyWake();
 var ui={tab:'today',date:todayIso(),dayId:null,wk:todayIso(),per:'week',px:null};
 
 /* ---------- model helpers ---------- */
@@ -361,7 +376,7 @@ function findSession(date,dayId){return state.sessions.find(function(s){return s
 function isSaved(s){return s.saved===true}
 function hasSets(s){return s.items.some(function(i){return validSets(i.sets).length})}
 function fmtTot(v){return Math.round(v).toLocaleString('en-GB')+' '+state.unit}
-function migrate(s){s.unit='kg';s.sessions.forEach(function(x){if(x.saved===undefined)x.saved=true});return s}
+function migrate(s){s.unit='kg';if(!s.prefs)s.prefs={};s.sessions.forEach(function(x){if(x.saved===undefined)x.saved=true});return s}
 function byDate(a,b){return a.date<b.date?-1:a.date>b.date?1:0}
 function dayExs(day){var ss=day&&findSession(ui.date,day.id);return ss&&ss.exs?ss.exs:(day?day.exercises:[])}
 function dayChosen(date){return state.sessions.some(function(s){return s.date===date&&(s.chosen||!s.pre)})}
@@ -709,11 +724,39 @@ function viewPlan(){
   return '<p class="hint">Optional: set a default day and the Log opens that training on that weekday. Otherwise it suggests the next one in this order.</p>'+days+
     '<button class="add" data-act="addday" style="margin-bottom:20px">+ Add training</button>';
 }
+function segHTML(key,opts,cur){
+  return '<div class="seg full" role="group">'+opts.map(function(o){return '<button type="button" class="'+(String(o[0])===String(cur)?'on':'')+'" aria-pressed="'+(String(o[0])===String(cur))+'" data-act="pref" data-k="'+key+'" data-v="'+o[0]+'">'+o[1]+'</button>'}).join('')+'</div>';
+}
+function csvCell(v){v=String(v==null?'':v);return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
+function buildCSV(){
+  var rows=[['Date','Workout','Exercise','Set','Weight (kg)','Reps','Note']];
+  state.sessions.filter(isSaved).slice().sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0}).forEach(function(se){
+    var dn=(dayById(se.dayId)||{name:se.dayName||''}).name;
+    se.items.forEach(function(it){
+      var note=(se.notes&&se.notes[it.exId]&&se.notes[it.exId].t)||'';
+      validSets(it.sets).forEach(function(st,k){rows.push([se.date,dn,it.name,k+1,st.w>0?fmtN(st.w):'',st.r,k===0?note:''])});
+    });
+  });
+  return rows.map(function(r){return r.map(csvCell).join(',')}).join('\n');
+}
 function viewSettings(){
-  return cloudHTML()+'<h2 class="sec">Manual backup</h2>'+
+  var P=function(k,d){return pref(k,d)};
+  var nSaved=state.sessions.filter(isSaved).length;
+  return '<h2 class="sec">Training</h2>'+
+    '<p class="hint">Weight step for the ± buttons</p>'+segHTML('step',[[1.25,'1.25 kg'],[2.5,'2.5 kg'],[5,'5 kg']],stepW())+
+    '<p class="hint">Keep the screen on while the app is open'+(navigator.wakeLock?'':' (not supported on this device)')+'</p>'+segHTML('awake',[['false','Off'],['true','On']],String(!!P('awake',false)))+
+    '<h2 class="sec">Appearance</h2>'+
+    '<p class="hint">Theme</p>'+segHTML('theme',[['auto','Auto'],['light','Light'],['dark','Dark']],P('theme','auto'))+
+    '<p class="hint">Week starts on</p>'+segHTML('wk',[['mon','Monday'],['sun','Sunday']],P('wk','mon'))+
+    cloudHTML()+'<h2 class="sec">Manual backup</h2>'+
     '<p class="hint">'+(storageOK?'Your log is stored on this device only, in this browser. If you clear browser data it is gone, so copy a backup now and then.':'This page cannot save on this device right now. Copy a backup after every session.')+'</p>'+
     '<textarea id="bk" aria-label="Backup text" placeholder="Backup text appears here. To restore, paste a backup here."></textarea>'+
-    '<div class="btns"><button class="solid" data-act="backup">Copy backup</button><button class="ghost" data-act="restore">Restore from text</button></div><p class="hint" id="bkMsg"></p>';
+    '<div class="btns"><button class="solid" data-act="backup">Copy backup</button><button class="ghost" data-act="restore">Restore from text</button></div><p class="hint" id="bkMsg"></p>'+
+    '<h2 class="sec">Export</h2><p class="hint">Download all saved workouts as a CSV file for Excel or Sheets.</p>'+
+    '<div class="btns"><button class="solid" data-act="csv">Export CSV</button></div><p class="hint" id="csvMsg"></p>'+
+    '<h2 class="sec">Erase all data</h2><p class="hint">Removes every workout, your plan and your settings from this phone and starts fresh.</p>'+
+    '<div class="btns"><button class="ghost danger" data-act="erase">Erase all data</button></div>'+
+    '<h2 class="sec">About</h2><p class="hint">Brudi · '+nSaved+' saved '+(nSaved===1?'workout':'workouts')+' · '+state.days.length+' training '+(state.days.length===1?'day':'days')+'</p>';
 }
 
 /* ---------- render ---------- */
@@ -819,8 +862,36 @@ document.addEventListener('click',function(e){
   var b=e.target.closest('[data-act]');if(!b)return;
   var a=b.dataset.act,d,ex,card,row,it,n;
   if(a==='tab'){ui.tab=b.dataset.tab;render();return}
+  if(a==='pref'){
+    var k=b.dataset.k,v=b.dataset.v;
+    if(k==='step')v=+v;else if(k==='awake')v=(v==='true');
+    state.prefs[k]=v;save();
+    if(k==='theme')applyTheme();if(k==='awake')applyWake();
+    render(true);autoBackup();return;
+  }
+  if(a==='csv'){
+    var cm=$('#csvMsg'),txt=buildCSV();
+    if(txt.indexOf('\n')<0){cm.textContent='No saved workouts yet.';return}
+    var fn='brudi-workouts-'+todayIso()+'.csv';
+    try{
+      var file=new File(['\ufeff'+txt],fn,{type:'text/csv'});
+      if(navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:fn}).then(function(){cm.textContent=''},function(er){cm.textContent=er&&er.name==='AbortError'?'':'Could not share the file.'});return}
+    }catch(er){}
+    try{
+      var url=URL.createObjectURL(new Blob(['\ufeff'+txt],{type:'text/csv'})),an=document.createElement('a');
+      an.href=url;an.download=fn;document.body.appendChild(an);an.click();an.remove();setTimeout(function(){URL.revokeObjectURL(url)},4000);
+      cm.textContent='CSV file created.';
+    }catch(er2){cm.textContent='Could not create the file on this device.'}
+    return;
+  }
+  if(a==='erase'){
+    askConfirm('Erase all data?','Every workout, your plan and your settings on this phone will be deleted. This cannot be undone. A cloud backup stays until the next time the app backs up, which replaces it.','Erase').then(function(ok){
+      if(!ok)return;state=defaults();state.prefs={};ui.dayId=null;applyTheme();applyWake();save();render()
+    });
+    return;
+  }
   if(a==='step'){
-    var inp=b.closest('.f').querySelector('input'),isW=b.dataset.f==='w',stp=isW?(state.unit==='lb'?5:2.5):1;
+    var inp=b.closest('.f').querySelector('input'),isW=b.dataset.f==='w',stp=isW?stepW():1;
     var base=num(inp.value,!isW);if(base==null)base=num(inp.placeholder,!isW)||0;
     var nv=Math.max(0,base+(+b.dataset.d)*stp);
     inp.value=(nv>0||isW)?fmtN(nv):'';
@@ -923,7 +994,7 @@ document.addEventListener('click',function(e){
     cloudPull().then(function(o){
       qm.textContent='';
       askConfirm('Restore from cloud','This replaces everything currently in the app with the cloud backup.','Restore').then(function(ok){
-        if(!ok)return;state=migrate(o);state.unit='kg';ui.dayId=null;save();render();
+        if(!ok)return;state=migrate(o);state.unit='kg';ui.dayId=null;applyTheme();applyWake();save();render();
       });
     }).catch(function(e){qm.textContent=e.message});
     return;
@@ -943,7 +1014,7 @@ document.addEventListener('click',function(e){
     try{obj=JSON.parse(txt)}catch(err){}
     if(!valid(obj)){m2.textContent='That text is not a backup from this app. Paste the full backup text into the box and try again.';return}
     askConfirm('Restore backup','This replaces everything currently in the app with the backup.','Restore').then(function(ok){
-      if(!ok)return;state=migrate(obj);state.unit='kg';ui.dayId=null;save();render();
+      if(!ok)return;state=migrate(obj);state.unit='kg';ui.dayId=null;applyTheme();applyWake();save();render();
     });
     return;
   }
