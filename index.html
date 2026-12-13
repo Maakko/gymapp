@@ -214,6 +214,9 @@ textarea#bk{width:100%;min-height:96px;border:1px solid var(--line);border-radiu
 .pl{max-height:36vh;overflow-y:auto;border:1px solid var(--line);border-radius:10px;background:var(--bg);margin-bottom:12px}
 .pi{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:44px;padding:6px 12px;border:0;border-top:1px solid var(--line);background:none;text-align:left;font-weight:500}
 .pi:first-child{border-top:0}
+.eqf{display:flex;gap:6px;overflow-x:auto;margin:8px 0;padding-bottom:2px}
+.eqb{flex:none;min-height:34px;padding:0 12px;border-radius:17px;border:1px solid var(--line);background:var(--surface);font-size:14px;font-weight:600}
+.eqb.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .pi small{color:var(--muted);font-size:12px;flex-shrink:0}
 .pi.new{color:var(--accent);font-weight:600}
 .pn{margin:0;padding:12px;color:var(--muted);font-size:14px}
@@ -241,14 +244,20 @@ function fmtN(n){return String(Math.round(n*100)/100)}
 function num(v,int){var x=parseFloat(String(v).replace(',','.'));if(!isFinite(x)||x<0)return null;return int?Math.round(x):x}
 
 /* ---------- standard exercises ---------- */
-var STD=[
-['Bench press','Chest'],['Incline bench press','Chest'],['Decline bench press','Chest'],['Dumbbell bench press','Chest'],['Incline dumbbell press','Chest'],['Chest press machine','Chest'],['Dumbbell fly','Chest'],['Cable crossover','Chest'],['Push-up','Chest'],['Chest dip','Chest'],
-['Deadlift','Back'],['Barbell row','Back'],['Dumbbell row','Back'],['Seated cable row','Back'],['Lat pulldown','Back'],['Pull-up','Back'],['Chin-up','Back'],['T-bar row','Back'],['Straight-arm pulldown','Back'],['Face pull','Back'],['Back extension','Back'],
-['Overhead press','Shoulders'],['Dumbbell shoulder press','Shoulders'],['Arnold press','Shoulders'],['Lateral raise','Shoulders'],['Front raise','Shoulders'],['Rear delt fly','Shoulders'],['Upright row','Shoulders'],['Shrug','Shoulders'],
-['Biceps curl','Arms'],['Hammer curl','Arms'],['Preacher curl','Arms'],['Incline dumbbell curl','Arms'],['Cable curl','Arms'],['Triceps pushdown','Arms'],['Skull crusher','Arms'],['Overhead triceps extension','Arms'],['Close-grip bench press','Arms'],['Triceps dip','Arms'],
-['Squat','Legs'],['Front squat','Legs'],['Goblet squat','Legs'],['Hack squat','Legs'],['Bulgarian split squat','Legs'],['Lunge','Legs'],['Leg press','Legs'],['Romanian deadlift','Legs'],['Leg extension','Legs'],['Leg curl','Legs'],['Hip thrust','Legs'],['Glute bridge','Legs'],['Good morning','Legs'],['Standing calf raise','Legs'],['Seated calf raise','Legs'],
-['Plank','Core'],['Crunch','Core'],['Cable crunch','Core'],['Hanging leg raise','Core'],['Ab wheel rollout','Core'],['Russian twist','Core']
-];
+var STD=[];
+(function(){
+  var E={B:'Barbell',D:'Dumbbell',M:'Machine',C:'Cable',W:'Bodyweight',O:'Other'};
+  var src={
+  Chest:'Bench press|B,Incline bench press|B,Decline bench press|B,Close-grip bench press|B,Dumbbell bench press|D,Incline dumbbell press|D,Decline dumbbell press|D,Dumbbell fly|D,Incline dumbbell fly|D,Dumbbell pullover|D,Chest press machine|M,Incline chest press machine|M,Smith machine bench press|M,Pec deck|M,Cable crossover|C,Low-to-high cable fly|C,Single-arm cable press|C,Push-up|W,Chest dip|W,Landmine press|B',
+  Back:'Deadlift|B,Rack pull|B,Barbell row|B,Pendlay row|B,T-bar row|B,Dumbbell row|D,Chest-supported dumbbell row|D,Machine row|M,High row machine|M,Low row machine|M,Assisted pull-up machine|M,Seated cable row|C,Single-arm cable row|C,Lat pulldown|C,Close-grip lat pulldown|C,Straight-arm pulldown|C,Face pull|C,Pull-up|W,Chin-up|W,Inverted row|W,Back extension|W',
+  Shoulders:'Overhead press|B,Seated barbell press|B,Upright row|B,Shrug|B,Dumbbell shoulder press|D,Arnold press|D,Lateral raise|D,Front raise|D,Rear delt fly|D,Dumbbell shrug|D,Shoulder press machine|M,Machine lateral raise|M,Reverse pec deck|M,Cable lateral raise|C,Cable rear delt fly|C,Pike push-up|W',
+  Arms:'Barbell curl|B,EZ-bar curl|B,Preacher curl|B,Skull crusher|B,Biceps curl|D,Hammer curl|D,Incline dumbbell curl|D,Concentration curl|D,Dumbbell skull crusher|D,Overhead triceps extension|D,Triceps kickback|D,Preacher curl machine|M,Triceps extension machine|M,Cable curl|C,Rope hammer curl|C,Triceps pushdown|C,Rope triceps pushdown|C,Cable overhead triceps extension|C,Triceps dip|W,Bench dip|W,Diamond push-up|W',
+  Legs:'Squat|B,Front squat|B,Barbell lunge|B,Romanian deadlift|B,Stiff-leg deadlift|B,Sumo deadlift|B,Hip thrust|B,Good morning|B,Goblet squat|D,Bulgarian split squat|D,Lunge|D,Walking lunge|D,Dumbbell Romanian deadlift|D,Step-up|D,Leg press|M,Hack squat|M,Smith machine squat|M,Leg extension|M,Leg curl|M,Seated leg curl|M,Machine hip thrust|M,Hip abduction machine|M,Hip adduction machine|M,Standing calf raise|M,Seated calf raise|M,Calf press on leg press|M,Cable glute kickback|C,Cable pull-through|C,Glute bridge|W,Sissy squat|W,Nordic curl|W,Bodyweight squat|W,Wall sit|W',
+  Core:'Cable crunch|C,Cable woodchopper|C,Pallof press|C,Ab crunch machine|M,Plank|W,Side plank|W,Crunch|W,Bicycle crunch|W,Decline sit-up|W,Hanging leg raise|W,Dead bug|W,Russian twist|W,Ab wheel rollout|O',
+  'Full body':'Power clean|B,Clean and press|B,Thruster|B,Dumbbell snatch|D,Farmers carry|D,Kettlebell swing|O,Turkish get-up|O,Burpee|W,Battle ropes|O,Sled push|O'
+  };
+  Object.keys(src).forEach(function(g){src[g].split(',').forEach(function(t){var p=t.split('|');STD.push([p[0],g,E[p[1]]])})});
+})();
 var UP='<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 10.5l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 var DN='<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 5.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -702,29 +711,32 @@ function askText(title,val,ok){
 function exerciseOptions(day){
   var have={},seen={},list=[];
   day.exercises.forEach(function(e){have[norm(e.name)]=1});
-  function add(n,g){var k=norm(n);if(seen[k]||have[k])return;seen[k]=1;list.push({name:n,group:g})}
+  function add(n,g,eq){var k=norm(n);if(seen[k]||have[k])return;seen[k]=1;list.push({name:n,group:g,eq:eq||''})}
   var mine=[];
   state.days.forEach(function(d){d.exercises.forEach(function(e){mine.push(e.name)})});
   state.sessions.forEach(function(s){s.items.forEach(function(i){mine.push(i.name)})});
   var stdKeys={};STD.forEach(function(x){stdKeys[norm(x[0])]=1});
   mine.forEach(function(n){if(!stdKeys[norm(n)])add(n,'Yours')});
-  STD.forEach(function(x){add(x[0],x[1])});
+  STD.forEach(function(x){add(x[0],x[1],x[2])});
   return {list:list,have:have};
 }
 function askExercise(title,day){
   return new Promise(function(res){
     var m=$('#modal'),o=exerciseOptions(day);
-    m.innerHTML='<div class="scrim top"><form class="dlg"><h2>'+esc(title)+'</h2><input id="dlgIn" autocomplete="off" maxlength="40" placeholder="Search, or type a new exercise" aria-label="Exercise name"><div class="pl" id="pl"></div><div class="btns"><button type="button" class="ghost" id="dlgNo">Cancel</button><button class="solid">Add</button></div></form></div>';
-    var inp=$('#dlgIn'),pl=$('#pl');
+    m.innerHTML='<div class="scrim top"><form class="dlg"><h2>'+esc(title)+'</h2><input id="dlgIn" autocomplete="off" maxlength="40" placeholder="Search, or type a new exercise" aria-label="Exercise name"><div class="eqf" id="eqf"></div><div class="pl" id="pl"></div><div class="btns"><button type="button" class="ghost" id="dlgNo">Cancel</button><button class="solid">Add</button></div></form></div>';
+    var inp=$('#dlgIn'),pl=$('#pl'),eqf=$('#eqf'),eq='';
     function close(v){m.innerHTML='';res(v)}
+    function drawEq(){eqf.innerHTML=['','Barbell','Dumbbell','Machine','Cable','Bodyweight'].map(function(e){return '<button type="button" class="eqb'+(e===eq?' on':'')+'" data-eq="'+e+'">'+(e||'All')+'</button>'}).join('')}
+    eqf.onclick=function(e){var b=e.target.closest('.eqb');if(!b)return;eq=b.dataset.eq;drawEq();draw()};
+    drawEq();
     function exact(q){return o.list.find(function(x){return norm(x.name)===q})}
     function draw(){
       var q=norm(inp.value),html='';
       var nw='';
       if(q&&o.have[q])nw='<p class="pn">'+esc(inp.value.trim())+' is already in this day.</p>';
       else if(q&&!exact(q))nw='<button type="button" class="pi new" data-name="'+esc(inp.value.trim())+'"><span>Add “'+esc(inp.value.trim())+'” as a new exercise</span></button>';
-      o.list.filter(function(x){return !q||norm(x.name).indexOf(q)>-1}).forEach(function(x){
-        html+='<button type="button" class="pi" data-name="'+esc(x.name)+'"><span>'+esc(x.name)+'</span><small>'+esc(x.group)+'</small></button>';
+      o.list.filter(function(x){return (!q||norm(x.name).indexOf(q)>-1)&&(!eq||x.eq===eq)}).forEach(function(x){
+        html+='<button type="button" class="pi" data-name="'+esc(x.name)+'"><span>'+esc(x.name)+'</span><small>'+esc(x.group)+(x.eq?' · '+esc(x.eq):'')+'</small></button>';
       });
       pl.innerHTML=html+nw||'<p class="pn">No matches.</p>';
     }
