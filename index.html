@@ -115,6 +115,13 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .tm2 .lb2{font-size:10px;line-height:1;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .tm2 .t{font:700 22px/1 var(--fd);font-variant-numeric:tabular-nums}
 .tm2.off .t{color:var(--muted)}
+.tm2 .tx.edit{border:0;background:none;padding:0;text-align:left;color:inherit;font:inherit}
+.tm2 .tx.edit .t{border-bottom:1px dotted var(--muted);align-self:flex-start}
+.rgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
+.rgrid button{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-weight:600;font-size:15px}
+.rgrid button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.rcus{display:flex;gap:8px;align-items:center;margin-top:6px}
+.rcus input{flex:1;min-width:0}
 .tm2.done{border-color:var(--up)}
 .tm2.done .t{color:var(--up)}
 .tb{flex:none;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--accent);display:grid;place-items:center;padding:0}
@@ -428,7 +435,7 @@ function timerHTML(sess){
   var r=tbtn('rtstart',rr?'reset':'play',rr?'Restart rest timer':'Start rest timer',!rr)+(rr?tbtn('rtstop','stop','Stop rest timer'):'');
   return '<div class="tbar"><div class="in">'+
     '<div class="tm2'+(run||base>0?'':' off')+'"><div class="tx"><span class="lb2">Workout</span><span class="t" id="tm"'+(run?' data-t0="'+sess.t0+'" data-base="'+base+'"':'')+'>'+fmtClock(sess?wElapsed(sess):0)+'</span></div>'+w+'</div>'+
-    '<div class="tm2'+(rr?(rrem<=0?' done':''):' off')+'"><div class="tx"><span class="lb2">Rest</span><span class="t" id="rt"'+(rr?' data-t0="'+sess.r0+'" data-dur="'+rtot+'"':'')+'>'+fmtClock(rrem)+'</span></div>'+r+'</div>'+
+    '<div class="tm2'+(rr?(rrem<=0?' done':''):' off')+'"><button type="button" class="tx edit" data-act="rtedit" aria-label="Change rest time"><span class="lb2">Rest ✎</span><span class="t" id="rt"'+(rr?' data-t0="'+sess.r0+'" data-dur="'+rtot+'"':'')+'>'+fmtClock(rrem)+'</span></button>'+r+'</div>'+
     '<button type="button" class="tbhide" data-act="tmhide" data-v="1" aria-label="Hide timers">Hide</button></div></div>';
 }
 setInterval(function(){
@@ -443,6 +450,18 @@ setInterval(function(){
     }
   }
 },500);
+function askRest(cur){
+  return new Promise(function(res){
+    var m=$('#modal'),P=[45,60,90,120,150,180,240,300];
+    m.innerHTML='<div class="scrim"><form class="dlg"><h2>Rest time</h2><div class="rgrid">'+P.map(function(v){return '<button type="button" data-v="'+v+'" class="'+(v===cur?'on':'')+'">'+fmtClock(v)+'</button>'}).join('')+'</div>'+
+      '<div class="rcus"><input id="rcIn" inputmode="numeric" autocomplete="off" placeholder="Other, in seconds" aria-label="Custom rest time in seconds" maxlength="3"><button class="solid" id="rcOk">Set</button></div>'+
+      '<div class="btns"><button type="button" class="ghost" id="dlgNo">Cancel</button></div></form></div>';
+    var f=m.querySelector('form');
+    f.onclick=function(e){var b=e.target.closest('.rgrid button');if(b){m.innerHTML='';res(+b.dataset.v)}};
+    f.onsubmit=function(e){e.preventDefault();var v=Math.round(+($('#rcIn').value||0));if(v>=5&&v<=900){m.innerHTML='';res(v)}else{$('#rcIn').value='';$('#rcIn').placeholder='Enter 5 to 900 seconds'}};
+    $('#dlgNo').onclick=function(){m.innerHTML='';res(null)};
+  });
+}
 function fillPre(ss){
   if(!ss.pre)return;
   (ss.exs||[]).forEach(function(ex){
@@ -793,13 +812,12 @@ function buildCSV(){
   });
   return rows.map(function(r){return r.map(csvCell).join(',')}).join('\n');
 }
-var APP_VERSION='1.2.0';
+var APP_VERSION='1.2.1';
 function viewSettings(){
   var P=function(k,d){return pref(k,d)};
   var nSaved=state.sessions.filter(isSaved).length;
   return '<h2 class="sec">Training</h2>'+
     '<p class="hint">Weight step for the ± buttons</p>'+segHTML('step',[[1.25,'1.25 kg'],[2.5,'2.5 kg'],[5,'5 kg']],stepW())+
-    '<p class="hint">Rest timer counts down from</p>'+segHTML('rest',[[60,'1:00'],[90,'1:30'],[120,'2:00'],[180,'3:00']],+P('rest',90))+
     '<p class="hint">Sound when the rest timer reaches zero</p>'+segHTML('sound',[['false','Off'],['true','On']],String(!!P('sound',true)))+
     '<div class="btns"><button class="ghost" data-act="testsound">Test sound</button></div><p class="hint">On iPhone, the sound does not play when the silent switch is on or the app is closed or in the background.</p>'+
     '<p class="hint">Keep the screen on while the app is open'+(navigator.wakeLock?'':' (not supported on this device)')+'</p>'+segHTML('awake',[['false','Off'],['true','On']],String(!!P('awake',false)))+
@@ -1036,6 +1054,15 @@ document.addEventListener('click',function(e){
       askConfirm('Reset workout timer?','The workout time goes back to 0:00.','Reset').then(function(ok){if(!ok)return;delete ts.t0;delete ts.dur;touched()});
       return;
     }
+  }
+  if(a==='rtedit'){
+    var ed=currentDay(),es=ed&&findSession(ui.date,ed.id);
+    askRest(restSecs(es&&es.r0?es:null)).then(function(v){
+      if(!v)return;state.prefs.rest=v;
+      if(es&&es.r0){es.rd=v;beepedFor=null}
+      save();render(true);
+    });
+    return;
   }
   if(a==='tmhide'){state.prefs.timersHidden=b.dataset.v==='1';save();render(true);return}
   if(a==='open'){ui.date=b.dataset.date;ui.dayId=b.dataset.day;ui.tab='today';render();return}
