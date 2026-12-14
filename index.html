@@ -156,6 +156,12 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .wkbar{display:flex;align-items:center;gap:8px;margin-bottom:12px}
 .wkbar .lbl{flex:1;text-align:center;font:600 22px var(--fd);letter-spacing:.03em;text-transform:uppercase}
 .wkbar .lbl small{display:block;font:500 12px var(--fb);color:var(--muted);letter-spacing:.04em}
+.menu{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.mrow{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:64px;padding:10px 14px;border:0;border-top:1px solid var(--line);background:none;text-align:left}
+.mrow:first-child{border-top:0}
+.mrow b{display:block;font-weight:600;font-size:17px}
+.mrow small{display:block;color:var(--muted);font-size:13px}
+.mrow i{font-style:normal;font-size:22px;color:var(--muted)}
 h2.sec{font:600 14px var(--fb);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:20px 0 8px}
 .row{display:block;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;display:grid;grid-template-columns:54px 1fr;gap:10px}
 .row .d{font:600 20px/1.1 var(--fd);text-transform:uppercase;color:var(--muted)}
@@ -820,27 +826,38 @@ function buildCSV(){
   });
   return rows.map(function(r){return r.map(csvCell).join(',')}).join('\n');
 }
-var APP_VERSION='1.3.1';
+var APP_VERSION='1.4.0';
+function setSummaries(){
+  var theme={auto:'Auto',light:'Light',dark:'Dark'}[pref('theme','auto')];
+  var bk=!sync.tok?'Cloud backup off':(sync.fail?'Last cloud backup failed':(sync.last?'Last cloud backup: '+new Date(sync.last).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Cloud connected, no backup yet'));
+  return [['training','Training',fmtN(stepW())+' kg steps · Sound '+(pref('sound',true)?'on':'off')],
+    ['appearance','Appearance',theme+' theme · Week starts '+(pref('wk','mon')==='sun'?'Sunday':'Monday')],
+    ['data','Backup & data',bk],
+    ['about','About','Version '+APP_VERSION]];
+}
 function viewSettings(){
+  var rows=setSummaries(),cur=rows.find(function(r){return r[0]===ui.sub});
+  if(!cur)return '<nav class="menu" aria-label="Settings">'+rows.map(function(r){
+    return '<button type="button" class="mrow" data-act="sub" data-s="'+r[0]+'"><span><b>'+r[1]+'</b><small>'+esc(r[2])+'</small></span><i aria-hidden="true">›</i></button>';
+  }).join('')+'</nav>';
   var P=function(k,d){return pref(k,d)};
-  var nSaved=state.sessions.filter(isSaved).length;
-  return '<h2 class="sec">Training</h2>'+
-    '<p class="hint">Weight step for the ± buttons</p>'+segHTML('step',[[1.25,'1.25 kg'],[2.5,'2.5 kg'],[5,'5 kg']],stepW())+
+  var nSaved=state.sessions.filter(isSaved).length,body;
+  if(ui.sub==='training')body='<p class="hint">Weight step for the ± buttons</p>'+segHTML('step',[[1.25,'1.25 kg'],[2.5,'2.5 kg'],[5,'5 kg']],stepW())+
     '<p class="hint">Sound when the rest timer reaches zero</p>'+segHTML('sound',[['false','Off'],['true','On']],String(!!P('sound',true)))+
     '<div class="btns"><button class="ghost" data-act="testsound">Test sound</button></div><p class="hint">On iPhone, the sound does not play when the silent switch is on or the app is closed or in the background.</p>'+
-    '<p class="hint">Keep the screen on while the app is open'+(navigator.wakeLock?'':' (not supported on this device)')+'</p>'+segHTML('awake',[['false','Off'],['true','On']],String(!!P('awake',false)))+
-    '<h2 class="sec">Appearance</h2>'+
-    '<p class="hint">Theme</p>'+segHTML('theme',[['auto','Auto'],['light','Light'],['dark','Dark']],P('theme','auto'))+
-    '<p class="hint">Week starts on</p>'+segHTML('wk',[['mon','Monday'],['sun','Sunday']],P('wk','mon'))+
-    cloudHTML()+'<h2 class="sec">Manual backup</h2>'+
+    '<p class="hint">Keep the screen on while the app is open'+(navigator.wakeLock?'':' (not supported on this device)')+'</p>'+segHTML('awake',[['false','Off'],['true','On']],String(!!P('awake',false)));
+  else if(ui.sub==='appearance')body='<p class="hint">Theme</p>'+segHTML('theme',[['auto','Auto'],['light','Light'],['dark','Dark']],P('theme','auto'))+
+    '<p class="hint">Week starts on</p>'+segHTML('wk',[['mon','Monday'],['sun','Sunday']],P('wk','mon'));
+  else if(ui.sub==='data')body=cloudHTML()+'<h2 class="sec">Manual backup</h2>'+
     '<p class="hint">'+(storageOK?'Your log is stored on this device only, in this browser. If you clear browser data it is gone, so copy a backup now and then.':'This page cannot save on this device right now. Copy a backup after every session.')+'</p>'+
     '<textarea id="bk" aria-label="Backup text" placeholder="Backup text appears here. To restore, paste a backup here."></textarea>'+
     '<div class="btns"><button class="solid" data-act="backup">Copy backup</button><button class="ghost" data-act="restore">Restore from text</button></div><p class="hint" id="bkMsg"></p>'+
     '<h2 class="sec">Export</h2><p class="hint">Download all saved workouts as a CSV file for Excel or Sheets.</p>'+
     '<div class="btns"><button class="solid" data-act="csv">Export CSV</button></div><p class="hint" id="csvMsg"></p>'+
     '<h2 class="sec">Erase all data</h2><p class="hint">Removes every workout, your plan and your settings from this phone and starts fresh.</p>'+
-    '<div class="btns"><button class="ghost danger" data-act="erase">Erase all data</button></div>'+
-    '<h2 class="sec">About</h2><p class="hint"><b>Brudi</b> · version '+APP_VERSION+'</p><p class="hint">Made by Maakko</p><p class="hint">'+nSaved+' saved '+(nSaved===1?'workout':'workouts')+' · '+state.days.length+' training '+(state.days.length===1?'day':'days')+'</p>';
+    '<div class="btns"><button class="ghost danger" data-act="erase">Erase all data</button></div>';
+  else body='<p class="hint"><b>Brudi</b> · version '+APP_VERSION+'</p><p class="hint">Made by Maakko</p><p class="hint">'+nSaved+' saved '+(nSaved===1?'workout':'workouts')+' · '+state.days.length+' training '+(state.days.length===1?'day':'days')+'</p>';
+  return '<button type="button" class="back" data-act="sub" data-s="">‹ Settings</button><div class="dh"><h2>'+cur[1]+'</h2></div>'+body;
 }
 
 /* ---------- render ---------- */
@@ -989,7 +1006,8 @@ function touched(){state.example=false;save();render(true)}
 document.addEventListener('click',function(e){
   var b=e.target.closest('[data-act]');if(!b)return;
   var a=b.dataset.act,d,ex,card,row,it,n;
-  if(a==='tab'){ui.tab=b.dataset.tab;render();return}
+  if(a==='tab'){ui.tab=b.dataset.tab;ui.sub=null;render();return}
+  if(a==='sub'){ui.sub=b.dataset.s||null;render();return}
   if(a==='pref'){
     var k=b.dataset.k,v=b.dataset.v;
     if(k==='step'||k==='rest')v=+v;else if(k==='awake'||k==='sound')v=(v==='true');
