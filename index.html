@@ -231,7 +231,7 @@ textarea#bk{width:100%;min-height:96px;border:1px solid var(--line);border-radiu
 .dlg input{width:100%;height:48px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;margin-bottom:12px}
 .dlg .btns{justify-content:flex-end}
 .scrim.top{align-items:flex-start;padding-top:calc(16px + env(safe-area-inset-top))}
-.pl{max-height:36vh;overflow-y:auto;border:1px solid var(--line);border-radius:10px;background:var(--bg);margin-bottom:12px}
+.pl{max-height:32vh;overflow-y:auto;border:1px solid var(--line);border-radius:10px;background:var(--bg);margin-bottom:12px}
 .pi{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:44px;padding:6px 12px;border:0;border-top:1px solid var(--line);background:none;text-align:left;font-weight:500}
 .pi:first-child{border-top:0}
 .pr2{display:flex;border-top:1px solid var(--line)}
@@ -241,6 +241,14 @@ textarea#bk{width:100%;min-height:96px;border:1px solid var(--line);border-radiu
 .eqf{display:flex;gap:6px;overflow-x:auto;margin:8px 0;padding-bottom:2px}
 .eqb{flex:none;min-height:34px;padding:0 12px;border-radius:17px;border:1px solid var(--line);background:var(--surface);font-size:14px;font-weight:600}
 .eqb.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.eqf.wrap{flex-wrap:wrap;overflow:visible;margin:0 0 12px}
+.dlg .add.own{margin:0;min-height:44px}
+.dlg .lbl{font-size:14px;font-weight:600;margin:0 0 6px}
+.dlg .warnmsg{color:var(--down);font-size:14px;margin:0 0 8px}
+.dlg .warnmsg:empty{display:none}
+.dlg input[readonly]{color:var(--muted)}
+.scrim.top{overflow-y:auto}
+.pedit{flex:none;min-width:44px;border:0;border-left:1px solid var(--line);background:none;color:var(--accent);font-size:18px}
 .tips{max-height:calc(100dvh - 150px);overflow-y:auto;max-width:420px}
 .tips .btns{position:sticky;bottom:-16px;background:var(--surface);padding:10px 0 4px;margin-top:6px;justify-content:flex-end}
 .tips h3{font:700 15px var(--fd);letter-spacing:.08em;text-transform:uppercase;margin:10px 0 4px}
@@ -812,7 +820,7 @@ function buildCSV(){
   });
   return rows.map(function(r){return r.map(csvCell).join(',')}).join('\n');
 }
-var APP_VERSION='1.2.1';
+var APP_VERSION='1.3.0';
 function viewSettings(){
   var P=function(k,d){return pref(k,d)};
   var nSaved=state.sessions.filter(isSaved).length;
@@ -858,54 +866,99 @@ function askText(title,val,ok){
     $('#dlgNo').onclick=function(){m.innerHTML='';res(null)};
   });
 }
+var GROUPS=['Chest','Back','Shoulders','Arms','Legs','Core','Full body'];
+var EQUIP=['Barbell','Dumbbell','Machine','Cable','Bodyweight','Other'];
+function isStd(k){return STD.some(function(x){return norm(x[0])===k})}
+function findCustom(k){return (state.custom||[]).find(function(c){return norm(c.name)===k})}
+function setCustom(name,group,eq){
+  var k=norm(name);state.custom=(state.custom||[]).filter(function(c){return norm(c.name)!==k});
+  state.custom.push({name:name,group:group,eq:eq});
+  state.hidden=(state.hidden||[]).filter(function(h){return h!==k});
+}
 function exerciseOptions(day){
   var have={},seen={},list=[];
   day.exercises.forEach(function(e){have[norm(e.name)]=1});
-  function add(n,g,eq){var k=norm(n);if(seen[k]||have[k])return;seen[k]=1;list.push({name:n,group:g,eq:eq||''})}
-  var mine=[];
+  function add(n,g,eq,own){var k=norm(n);if(seen[k]||have[k])return;seen[k]=1;list.push({name:n,group:g,eq:eq||'',own:!!own})}
+  var mine=(state.custom||[]).map(function(c){return c.name});
   state.days.forEach(function(d){d.exercises.forEach(function(e){mine.push(e.name)})});
   state.sessions.forEach(function(s){s.items.forEach(function(i){mine.push(i.name)})});
-  var stdKeys={};STD.forEach(function(x){stdKeys[norm(x[0])]=1});
   var hid={};(state.hidden||[]).forEach(function(k){hid[k]=1});
-  mine.forEach(function(n){if(!stdKeys[norm(n)]&&!hid[norm(n)])add(n,'Yours')});
+  mine.forEach(function(n){var k=norm(n),c=findCustom(k);if(!isStd(k)&&!hid[k])add(c?c.name:n,c?c.group:'',c?c.eq:'',true)});
   STD.forEach(function(x){add(x[0],x[1],x[2])});
   return {list:list,have:have};
 }
 function askExercise(title,day){
   return new Promise(function(res){
     var m=$('#modal'),o=exerciseOptions(day);
-    m.innerHTML='<div class="scrim top"><form class="dlg"><h2>'+esc(title)+'</h2><input id="dlgIn" autocomplete="off" maxlength="40" placeholder="Search, or type a new exercise" aria-label="Exercise name"><div class="eqf" id="eqf"></div><div class="pl" id="pl"></div><div class="btns"><button type="button" class="ghost" id="dlgNo">Cancel</button><button class="solid">Add</button></div></form></div>';
-    var inp=$('#dlgIn'),pl=$('#pl'),eqf=$('#eqf'),eq='';
+    m.innerHTML='<div class="scrim top"><div class="dlg">'+
+      '<form id="fPick"><h2>'+esc(title)+'</h2><input id="dlgIn" autocomplete="off" maxlength="40" placeholder="Search exercises" aria-label="Search exercises">'+
+      '<button type="button" class="add own" id="ownBtn">+ Create your own exercise</button>'+
+      '<div class="eqf" id="grf" role="group" aria-label="Filter by muscle group"></div><div class="eqf" id="eqf" role="group" aria-label="Filter by equipment"></div><div class="pl" id="pl"></div><div class="btns"><button type="button" class="ghost" id="dlgNo">Cancel</button><button class="solid">Add</button></div></form>'+
+      '<form id="fOwn" hidden><h2 id="ownTitle"></h2><input id="ownIn" autocomplete="off" maxlength="40" placeholder="Exercise name" aria-label="Exercise name">'+
+      '<p class="lbl">Muscle group</p><div class="eqf wrap" id="ownGr"></div><p class="lbl">Equipment</p><div class="eqf wrap" id="ownEq"></div><p class="warnmsg" id="ownMsg" role="alert"></p>'+
+      '<div class="btns"><button type="button" class="ghost" id="ownNo">Back</button><button class="solid" id="ownOk">Save</button></div></form></div></div>';
+    var inp=$('#dlgIn'),pl=$('#pl'),grf=$('#grf'),eqf=$('#eqf'),gr='',eq='';
+    var own={gr:'',eq:'',editing:false};
     function close(v){m.innerHTML='';if(v&&state.hidden){var hk=norm(v);state.hidden=state.hidden.filter(function(k){return k!==hk});save()}res(v)}
-    function drawEq(){eqf.innerHTML=['','Barbell','Dumbbell','Machine','Cable','Bodyweight'].map(function(e){return '<button type="button" class="eqb'+(e===eq?' on':'')+'" data-eq="'+e+'">'+(e||'All')+'</button>'}).join('')}
-    eqf.onclick=function(e){var b=e.target.closest('.eqb');if(!b)return;eq=b.dataset.eq;drawEq();draw()};
-    drawEq();
+    function chips(box,vals,cur,all){box.innerHTML=(all?[''].concat(vals):vals).map(function(v){return '<button type="button" class="eqb'+(v===cur?' on':'')+'" aria-pressed="'+(v===cur)+'" data-v="'+v+'">'+(v||all)+'</button>'}).join('')}
+    function onChip(box,fn){box.onclick=function(e){var b=e.target.closest('.eqb');if(b)fn(b.dataset.v)}}
+    function drawF(){var x=grf.scrollLeft,y=eqf.scrollLeft;chips(grf,GROUPS,gr,'All muscles');chips(eqf,EQUIP,eq,'All equipment');grf.scrollLeft=x;eqf.scrollLeft=y}
+    function drawOwn(){chips($('#ownGr'),GROUPS,own.gr);chips($('#ownEq'),EQUIP,own.eq);$('#ownMsg').textContent=''}
+    onChip(grf,function(v){gr=v;drawF();draw()});
+    onChip(eqf,function(v){eq=v;drawF();draw()});
+    onChip($('#ownGr'),function(v){own.gr=v;drawOwn()});
+    onChip($('#ownEq'),function(v){own.eq=v;drawOwn()});
+    drawF();
     function exact(q){return o.list.find(function(x){return norm(x.name)===q})}
+    function openOwn(name,item){
+      own={gr:item?item.group:gr,eq:item?item.eq:eq,editing:!!item};
+      $('#ownTitle').textContent=item?'Edit your exercise':'Your own exercise';
+      $('#ownOk').textContent=item?'Save':'Save and add';
+      var n=$('#ownIn');n.value=name;n.readOnly=!!item;
+      drawOwn();$('#fPick').hidden=true;$('#fOwn').hidden=false;
+      if(name)document.activeElement.blur();else n.focus();
+    }
+    function backToPick(){$('#fOwn').hidden=true;$('#fPick').hidden=false;draw()}
     function draw(){
       var q=norm(inp.value),html='';
       var nw='';
       if(q&&o.have[q])nw='<p class="pn">'+esc(inp.value.trim())+' is already in this day.</p>';
-      else if(q&&!exact(q))nw='<button type="button" class="pi new" data-name="'+esc(inp.value.trim())+'"><span>Add “'+esc(inp.value.trim())+'” as a new exercise</span></button>';
-      o.list.filter(function(x){return (!q||norm(x.name).indexOf(q)>-1)&&(!eq||x.eq===eq)}).forEach(function(x){
-        var one='<button type="button" class="pi" data-name="'+esc(x.name)+'"><span>'+esc(x.name)+'</span><small>'+esc(x.group)+(x.eq?' · '+esc(x.eq):'')+'</small></button>';
+      else if(q&&!exact(q))nw='<button type="button" class="pi new" data-new="1"><span>Add “'+esc(inp.value.trim())+'” as your own exercise</span></button>';
+      o.list.filter(function(x){return (!q||norm(x.name).indexOf(q)>-1)&&(!gr||x.group===gr)&&(!eq||x.eq===eq)}).forEach(function(x){
+        var meta=[x.group,x.eq,x.own?(x.group?'Yours':'Yours, no category yet'):''].filter(Boolean).join(' · ');
+        var one='<button type="button" class="pi" data-name="'+esc(x.name)+'"><span>'+esc(x.name)+'</span><small>'+esc(meta)+'</small></button>';
         var inf=tipFor(x.name)?'<button type="button" class="ibtn" data-info="'+esc(x.name)+'" aria-label="Form tips for '+esc(x.name)+'">i</button>':'';
-        html+=x.group==='Yours'?'<div class="pr2">'+one+'<button type="button" class="pdel" data-del="'+esc(x.name)+'" aria-label="Delete '+esc(x.name)+' from the list">×</button></div>':(inf?'<div class="pr2">'+one+inf+'</div>':one);
+        html+=x.own?'<div class="pr2">'+one+'<button type="button" class="pedit" data-edit="'+esc(x.name)+'" aria-label="Edit categories of '+esc(x.name)+'">✎</button><button type="button" class="pdel" data-del="'+esc(x.name)+'" aria-label="Delete '+esc(x.name)+' from the list">×</button></div>':(inf?'<div class="pr2">'+one+inf+'</div>':one);
       });
       pl.innerHTML=html+nw||'<p class="pn">No matches.</p>';
     }
     draw();
     inp.addEventListener('input',draw);
+    $('#ownBtn').onclick=function(){var v=inp.value.trim();openOwn(v&&!exact(norm(v))&&!o.have[norm(v)]?v:'')};
     pl.onclick=function(e){
       var dl=e.target.closest('.pdel');
-      if(dl){var nm=dl.dataset.del,k=norm(nm);state.hidden=(state.hidden||[]);if(state.hidden.indexOf(k)<0)state.hidden.push(k);o.list=o.list.filter(function(x){return norm(x.name)!==k});save();draw();autoBackup();return}
+      if(dl){var nm=dl.dataset.del,k=norm(nm);state.hidden=(state.hidden||[]);if(state.hidden.indexOf(k)<0)state.hidden.push(k);state.custom=(state.custom||[]).filter(function(c){return norm(c.name)!==k});o.list=o.list.filter(function(x){return norm(x.name)!==k});save();draw();autoBackup();return}
+      var ed=e.target.closest('.pedit');if(ed){openOwn(ed.dataset.edit,exact(norm(ed.dataset.edit)));return}
       var ib=e.target.closest('.ibtn');if(ib){showTips(ib.dataset.info);return}
-      var b=e.target.closest('.pi');if(b)close(b.dataset.name)};
-    m.querySelector('form').onsubmit=function(e){
+      var b=e.target.closest('.pi');if(!b)return;
+      if(b.dataset.new)openOwn(inp.value.trim());else close(b.dataset.name)};
+    $('#fPick').onsubmit=function(e){
       e.preventDefault();
       var v=inp.value.trim();if(!v)return;
       if(o.have[norm(v)]){draw();return}
-      var x=exact(norm(v));close(x?x.name:v);
+      var x=exact(norm(v));if(x)close(x.name);else openOwn(v);
     };
+    $('#fOwn').onsubmit=function(e){
+      e.preventDefault();
+      var v=$('#ownIn').value.trim(),k=norm(v),msg=$('#ownMsg');
+      if(!v){msg.textContent='Give the exercise a name.';return}
+      if(!own.editing&&o.have[k]){msg.textContent=v+' is already in this day.';return}
+      if(!own.editing&&(isStd(k)||exact(k))){msg.textContent=v+' is already in the list. Tap Back and search for it.';return}
+      if(!own.gr||!own.eq){msg.textContent='Pick a muscle group and the equipment.';return}
+      setCustom(v,own.gr,own.eq);save();autoBackup();
+      if(own.editing){o=exerciseOptions(day);backToPick()}else close(v);
+    };
+    $('#ownNo').onclick=backToPick;
     $('#dlgNo').onclick=function(){close(null)};
   });
 }
@@ -1134,7 +1187,7 @@ document.addEventListener('click',function(e){
   else if(a==='addex'){askExercise('Add to '+d.name,d).then(function(name){if(!name)return;d.exercises.push({id:uid(),name:name});touched()})}
   else{
     ex=d.exercises.find(function(x){return x.id===b.dataset.ex});if(!ex)return;
-    if(a==='renex'){askText('Rename exercise',ex.name).then(function(name){if(!name)return;ex.name=name;state.sessions.forEach(function(s){s.items.forEach(function(i){if(i.exId===ex.id)i.name=name})});touched()})}
+    if(a==='renex'){askText('Rename exercise',ex.name).then(function(name){if(!name)return;var oc=findCustom(norm(ex.name));if(oc&&!isStd(norm(name))&&!findCustom(norm(name)))setCustom(name,oc.group,oc.eq);ex.name=name;state.sessions.forEach(function(s){s.items.forEach(function(i){if(i.exId===ex.id)i.name=name})});touched()})}
     else if(a==='delex'){askConfirm('Delete '+ex.name+'?','It leaves '+d.name+'. Sets you already logged stay in your history.','Delete').then(function(ok){if(!ok)return;d.exercises=d.exercises.filter(function(x){return x.id!==ex.id});touched()})}
     else if(a==='upex'){move(d.exercises,d.exercises.indexOf(ex),-1);touched()}
     else if(a==='downex'){move(d.exercises,d.exercises.indexOf(ex),1);touched()}
