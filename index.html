@@ -115,6 +115,8 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .tm2 .lb2{font-size:10px;line-height:1;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .tm2 .t{font:700 22px/1 var(--fd);font-variant-numeric:tabular-nums}
 .tm2.off .t{color:var(--muted)}
+.tm2.done{border-color:var(--up)}
+.tm2.done .t{color:var(--up)}
 .tb{flex:none;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--accent);display:grid;place-items:center;padding:0}
 .tb.go{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .tb svg{width:16px;height:16px}
@@ -392,6 +394,23 @@ function dayExs(day){var ss=day&&findSession(ui.date,day.id);return ss&&ss.exs?s
 function dayChosen(date){return state.sessions.some(function(s){return s.date===date&&(s.chosen||!s.pre)})}
 function fmtClock(sec){sec=Math.max(0,Math.round(sec));var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),x=sec%60;return (h?h+':'+(m<10?'0':''):'')+m+':'+(x<10?'0':'')+x}
 function fmtMin(sec){var m=Math.max(1,Math.round(sec/60));return m>=60?Math.floor(m/60)+' h '+(m%60<10?'0':'')+m%60+' min':m+' min'}
+var actx=null,beepedFor=null;
+function unlockAudio(){
+  try{var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;if(!actx)actx=new AC();if(actx.state==='suspended')actx.resume()}catch(e){}
+}
+function beep(){
+  try{
+    unlockAudio();if(!actx)return;
+    [0,0.28,0.56].forEach(function(dt,k){
+      var o=actx.createOscillator(),g=actx.createGain(),t=actx.currentTime+dt;
+      o.type='sine';o.frequency.value=k===2?1175:880;
+      g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.5,t+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+0.22);
+      o.connect(g);g.connect(actx.destination);o.start(t);o.stop(t+0.25);
+    });
+  }catch(e){}
+}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')unlockAudio()});
+function restSecs(sess){return (sess&&sess.rd)||+pref('rest',90)||90}
 var IC={
   play:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>',
   pause:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>',
@@ -405,16 +424,24 @@ function timerHTML(sess){
   if(pref('timersHidden',false))return '<div class="tshow"><button type="button" class="mini" data-act="tmhide" data-v="0">Show timers</button></div>';
   var run=!!(sess&&sess.t0),base=(sess&&sess.dur)||0,rr=!!(sess&&sess.r0);
   var w=tbtn(run?'tmpause':'tmstart',run?'pause':'play',run?'Pause workout timer':(base>0?'Resume workout timer':'Start workout timer'),!run)+((run||base>0)?tbtn('tmreset','reset','Reset workout timer'):'');
+  var rtot=restSecs(sess),rrem=rr?Math.max(0,rtot-(Date.now()-sess.r0)/1000):rtot;
   var r=tbtn('rtstart',rr?'reset':'play',rr?'Restart rest timer':'Start rest timer',!rr)+(rr?tbtn('rtstop','stop','Stop rest timer'):'');
   return '<div class="tbar"><div class="in">'+
     '<div class="tm2'+(run||base>0?'':' off')+'"><div class="tx"><span class="lb2">Workout</span><span class="t" id="tm"'+(run?' data-t0="'+sess.t0+'" data-base="'+base+'"':'')+'>'+fmtClock(sess?wElapsed(sess):0)+'</span></div>'+w+'</div>'+
-    '<div class="tm2'+(rr?'':' off')+'"><div class="tx"><span class="lb2">Rest</span><span class="t" id="rt"'+(rr?' data-t0="'+sess.r0+'"':'')+'>'+fmtClock(rr?(Date.now()-sess.r0)/1000:0)+'</span></div>'+r+'</div>'+
+    '<div class="tm2'+(rr?(rrem<=0?' done':''):' off')+'"><div class="tx"><span class="lb2">Rest</span><span class="t" id="rt"'+(rr?' data-t0="'+sess.r0+'" data-dur="'+rtot+'"':'')+'>'+fmtClock(rrem)+'</span></div>'+r+'</div>'+
     '<button type="button" class="tbhide" data-act="tmhide" data-v="1" aria-label="Hide timers">Hide</button></div></div>';
 }
 setInterval(function(){
   var a=document.getElementById('tm'),b=document.getElementById('rt');
   if(a&&a.dataset.t0)a.textContent=fmtClock((Date.now()-a.dataset.t0)/1000+(+a.dataset.base||0));
-  if(b&&b.dataset.t0)b.textContent=fmtClock((Date.now()-b.dataset.t0)/1000);
+  if(b&&b.dataset.t0){
+    var rem=(+b.dataset.dur)-(Date.now()-b.dataset.t0)/1000;
+    b.textContent=fmtClock(Math.max(0,rem));
+    if(rem<=0){
+      b.closest('.tm2').classList.add('done');
+      if(beepedFor!==b.dataset.t0){beepedFor=b.dataset.t0;if(pref('sound',true)&&rem>-5)beep()}
+    }
+  }
 },500);
 function fillPre(ss){
   if(!ss.pre)return;
@@ -766,12 +793,15 @@ function buildCSV(){
   });
   return rows.map(function(r){return r.map(csvCell).join(',')}).join('\n');
 }
-var APP_VERSION='1.1.0';
+var APP_VERSION='1.2.0';
 function viewSettings(){
   var P=function(k,d){return pref(k,d)};
   var nSaved=state.sessions.filter(isSaved).length;
   return '<h2 class="sec">Training</h2>'+
     '<p class="hint">Weight step for the ± buttons</p>'+segHTML('step',[[1.25,'1.25 kg'],[2.5,'2.5 kg'],[5,'5 kg']],stepW())+
+    '<p class="hint">Rest timer counts down from</p>'+segHTML('rest',[[60,'1:00'],[90,'1:30'],[120,'2:00'],[180,'3:00']],+P('rest',90))+
+    '<p class="hint">Sound when the rest timer reaches zero</p>'+segHTML('sound',[['false','Off'],['true','On']],String(!!P('sound',true)))+
+    '<div class="btns"><button class="ghost" data-act="testsound">Test sound</button></div><p class="hint">On iPhone, the sound does not play when the silent switch is on or the app is closed or in the background.</p>'+
     '<p class="hint">Keep the screen on while the app is open'+(navigator.wakeLock?'':' (not supported on this device)')+'</p>'+segHTML('awake',[['false','Off'],['true','On']],String(!!P('awake',false)))+
     '<h2 class="sec">Appearance</h2>'+
     '<p class="hint">Theme</p>'+segHTML('theme',[['auto','Auto'],['light','Light'],['dark','Dark']],P('theme','auto'))+
@@ -891,11 +921,12 @@ document.addEventListener('click',function(e){
   if(a==='tab'){ui.tab=b.dataset.tab;render();return}
   if(a==='pref'){
     var k=b.dataset.k,v=b.dataset.v;
-    if(k==='step')v=+v;else if(k==='awake')v=(v==='true');
+    if(k==='step'||k==='rest')v=+v;else if(k==='awake'||k==='sound')v=(v==='true');
     state.prefs[k]=v;save();
     if(k==='theme')applyTheme();if(k==='awake')applyWake();
     render(true);autoBackup();return;
   }
+  if(a==='testsound'){beep();return}
   if(a==='csv'){
     var cm=$('#csvMsg'),txt=buildCSV();
     if(txt.indexOf('\n')<0){cm.textContent='No saved workouts yet.';return}
@@ -935,7 +966,7 @@ document.addEventListener('click',function(e){
   if(a==='savewo'||a==='reopen'){
     var cd=currentDay(),ss0=cd&&findSession(ui.date,cd.id);
     if(!ss0||!hasSets(ss0))return;
-    var doSave=function(){if(a==='savewo'&&ss0.t0){ss0.dur=(ss0.dur||0)+Math.round((Date.now()-ss0.t0)/1000);delete ss0.t0}delete ss0.r0;ss0.saved=(a==='savewo');ss0.pre=false;ss0.dayName=cd.name;if(ss0.saved)carryNotes(ss0);save();render(true);autoBackup()};
+    var doSave=function(){if(a==='savewo'&&ss0.t0){ss0.dur=(ss0.dur||0)+Math.round((Date.now()-ss0.t0)/1000);delete ss0.t0}delete ss0.r0;delete ss0.rd;ss0.saved=(a==='savewo');ss0.pre=false;ss0.dayName=cd.name;if(ss0.saved)carryNotes(ss0);save();render(true);autoBackup()};
     if(a==='reopen'){doSave();return}
     var warn='',pid=plannedDayId(ui.date);
     if(ui.date!==todayIso())warn+=' This is not today.';
@@ -997,10 +1028,10 @@ document.addEventListener('click',function(e){
     var td=currentDay();if(!td)return;var ts=findSession(ui.date,td.id);
     var mk=function(){if(!ts){ts={id:uid(),date:ui.date,dayId:td.id,dayName:td.name,saved:false,pre:true,items:[],notes:{}};state.sessions.push(ts)}ts.chosen=true;return ts};
     if(a==='tmstart'){mk();ts.t0=Date.now();touched();return}
-    if(a==='rtstart'){mk();ts.r0=Date.now();touched();return}
+    if(a==='rtstart'){unlockAudio();mk();ts.r0=Date.now();ts.rd=+pref('rest',90)||90;beepedFor=null;touched();return}
     if(!ts)return;
     if(a==='tmpause'){if(ts.t0){ts.dur=(ts.dur||0)+Math.round((Date.now()-ts.t0)/1000);delete ts.t0}touched();return}
-    if(a==='rtstop'){delete ts.r0;touched();return}
+    if(a==='rtstop'){delete ts.r0;delete ts.rd;touched();return}
     if(a==='tmreset'){
       askConfirm('Reset workout timer?','The workout time goes back to 0:00.','Reset').then(function(ok){if(!ok)return;delete ts.t0;delete ts.dur;touched()});
       return;
