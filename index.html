@@ -156,6 +156,7 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .dbtns{display:flex;gap:8px;margin:14px 0}
 .dbtns button{flex:1}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
+.tile.tap{text-align:left;font:inherit;color:inherit;border:1px solid var(--accent)}
 .tedit{display:flex;align-items:center;gap:8px;margin:0 0 14px;flex-wrap:wrap}
 .tedit>span:first-child{flex-basis:100%;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .tedit input{width:64px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:0 10px;font-size:18px;text-align:center;box-sizing:border-box}
@@ -669,7 +670,7 @@ function viewDetail(){
   var src=ui.dedit?ui.dcopy:s,sets=0,v=0,dur=src.dur||0;
   src.items.forEach(function(i){sets+=validSets(i.sets).length;v+=vol(i.sets)});
   var h='<button class="back" data-act="dback">‹ History</button><div class="dh"><h2>'+esc(name)+'</h2><p>'+fmtDay.format(parse(s.date))+'</p></div>'+
-    '<div class="tiles"><div class="tile"><span>Time</span><b>'+(dur?fmtMin(dur).replace(' min','<small>min</small>').replace(' h ','<small>h</small> '):'–')+'</b></div>'+
+    '<div class="tiles"><'+(ui.dedit?'div':'button type="button" data-act="dedit" data-focus="1" aria-label="Edit workout time"')+' class="tile'+(ui.dedit?'':' tap')+'"><span>Time'+(ui.dedit?'':' ✎')+'</span><b>'+(dur?fmtMin(dur).replace(' min','<small>min</small>').replace(' h ','<small>h</small> '):'–')+'</b></'+(ui.dedit?'div':'button')+'>'+
     '<div class="tile"><span>Sets</span><b>'+sets+'</b></div>'+
     '<div class="tile"><span>Volume</span><b>'+Math.round(v).toLocaleString('en-GB')+'<small>'+esc(state.unit)+'</small></b></div></div>';
   if(!ui.dedit){
@@ -823,7 +824,7 @@ function buildCSV(){
   });
   return rows.map(function(r){return r.map(csvCell).join(',')}).join('\n');
 }
-var APP_VERSION='1.5.0';
+var APP_VERSION='1.5.1';
 function setSummaries(){
   var theme={auto:'Auto',light:'Light',dark:'Dark'}[pref('theme','auto')];
   var bk=!sync.tok?'Cloud backup off':(sync.fail?'Last cloud backup failed':(sync.last?'Last cloud backup: '+new Date(sync.last).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Cloud connected, no backup yet'));
@@ -1081,7 +1082,7 @@ document.addEventListener('click',function(e){
   if(a==='dedit'){
     var sd=state.sessions.find(function(x){return x.id===ui.detail});if(!sd)return;
     ui.dcopy={dur:sd.dur||0,items:JSON.parse(JSON.stringify(sd.items.map(function(i){return {exId:i.exId,name:i.name,sets:i.sets.length?i.sets:[{w:null,r:null}]}}))),notes:JSON.parse(JSON.stringify(sd.notes||{}))};
-    ui.dedit=true;render(true);return;
+    ui.dedit=true;render(true);if(b.dataset.focus){var ti=$('.dtm');if(ti){ti.scrollIntoView({block:'center'});ti.focus()}}return;
   }
   if(a==='dcancel'){ui.dedit=false;ui.dcopy=null;render(true);return}
   if(a==='dsave'){
