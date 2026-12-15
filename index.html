@@ -122,6 +122,15 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .rgrid button.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .rcus{display:flex;gap:8px;align-items:center;margin-top:6px}
 .rcus input{flex:1;min-width:0}
+.tbar.ts2 .in,.tbar.ts3 .in{grid-template-columns:1fr 1fr}
+.tbar.ts2 .tbhide,.tbar.ts3 .tbhide{grid-column:1/3;min-height:28px;justify-self:end}
+.tbar.ts2 .tm2{padding:6px 6px 6px 12px}
+.tbar.ts2 .tm2 .t{font-size:27px}.tbar.ts2 .tm2 .lb2{font-size:11px}
+.tbar.ts2 .tb{width:38px;height:38px}.tbar.ts2 .tb svg{width:18px;height:18px}
+.tbar.ts3 .tm2{padding:8px 10px;flex-wrap:wrap;gap:6px}
+.tbar.ts3 .tm2 .tx{flex-basis:100%}
+.tbar.ts3 .tm2 .t{font-size:38px}.tbar.ts3 .tm2 .lb2{font-size:12px}
+.tbar.ts3 .tb{width:48px;height:48px}.tbar.ts3 .tb svg{width:23px;height:23px}
 .tm2.done{border-color:var(--up)}
 .tm2.done .t{color:var(--up)}
 .tb{flex:none;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--bg);color:var(--accent);display:grid;place-items:center;padding:0}
@@ -147,6 +156,9 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .dbtns{display:flex;gap:8px;margin:14px 0}
 .dbtns button{flex:1}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
+.tedit{display:flex;align-items:center;gap:8px;margin:0 0 14px;flex-wrap:wrap}
+.tedit>span:first-child{flex-basis:100%;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.tedit input{width:64px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:0 10px;font-size:18px;text-align:center;box-sizing:border-box}
 .tile{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .tile span{display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .tile b{display:block;font:700 34px/1.1 var(--fd);font-variant-numeric:tabular-nums}
@@ -415,22 +427,7 @@ function dayExs(day){var ss=day&&findSession(ui.date,day.id);return ss&&ss.exs?s
 function dayChosen(date){return state.sessions.some(function(s){return s.date===date&&(s.chosen||!s.pre)})}
 function fmtClock(sec){sec=Math.max(0,Math.round(sec));var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),x=sec%60;return (h?h+':'+(m<10?'0':''):'')+m+':'+(x<10?'0':'')+x}
 function fmtMin(sec){var m=Math.max(1,Math.round(sec/60));return m>=60?Math.floor(m/60)+' h '+(m%60<10?'0':'')+m%60+' min':m+' min'}
-var actx=null,beepedFor=null;
-function unlockAudio(){
-  try{var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;if(!actx)actx=new AC();if(actx.state==='suspended')actx.resume()}catch(e){}
-}
-function beep(){
-  try{
-    unlockAudio();if(!actx)return;
-    [0,0.28,0.56].forEach(function(dt,k){
-      var o=actx.createOscillator(),g=actx.createGain(),t=actx.currentTime+dt;
-      o.type='sine';o.frequency.value=k===2?1175:880;
-      g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.5,t+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+0.22);
-      o.connect(g);g.connect(actx.destination);o.start(t);o.stop(t+0.25);
-    });
-  }catch(e){}
-}
-document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')unlockAudio()});
+
 function restSecs(sess){return (sess&&sess.rd)||+pref('rest',90)||90}
 var IC={
   play:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>',
@@ -447,7 +444,7 @@ function timerHTML(sess){
   var w=tbtn(run?'tmpause':'tmstart',run?'pause':'play',run?'Pause workout timer':(base>0?'Resume workout timer':'Start workout timer'),!run)+((run||base>0)?tbtn('tmreset','reset','Reset workout timer'):'');
   var rtot=restSecs(sess),rrem=rr?Math.max(0,rtot-(Date.now()-sess.r0)/1000):rtot;
   var r=tbtn('rtstart',rr?'reset':'play',rr?'Restart rest timer':'Start rest timer',!rr)+(rr?tbtn('rtstop','stop','Stop rest timer'):'');
-  return '<div class="tbar"><div class="in">'+
+  return '<div class="tbar ts'+pref('tsize',2)+'"><div class="in">'+
     '<div class="tm2'+(run||base>0?'':' off')+'"><div class="tx"><span class="lb2">Workout</span><span class="t" id="tm"'+(run?' data-t0="'+sess.t0+'" data-base="'+base+'"':'')+'>'+fmtClock(sess?wElapsed(sess):0)+'</span></div>'+w+'</div>'+
     '<div class="tm2'+(rr?(rrem<=0?' done':''):' off')+'"><button type="button" class="tx edit" data-act="rtedit" aria-label="Change rest time"><span class="lb2">Rest ✎</span><span class="t" id="rt"'+(rr?' data-t0="'+sess.r0+'" data-dur="'+rtot+'"':'')+'>'+fmtClock(rrem)+'</span></button>'+r+'</div>'+
     '<button type="button" class="tbhide" data-act="tmhide" data-v="1" aria-label="Hide timers">Hide</button></div></div>';
@@ -460,7 +457,6 @@ setInterval(function(){
     b.textContent=fmtClock(Math.max(0,rem));
     if(rem<=0){
       b.closest('.tm2').classList.add('done');
-      if(beepedFor!==b.dataset.t0){beepedFor=b.dataset.t0;if(pref('sound',true)&&rem>-5)beep()}
     }
   }
 },500);
@@ -670,10 +666,10 @@ function viewDetail(){
   var s=state.sessions.find(function(x){return x.id===ui.detail});
   if(!s){ui.detail=null;ui.dedit=false;return viewWeek()}
   var name=(dayById(s.dayId)||{name:s.dayName||'Workout'}).name;
-  var src=ui.dedit?ui.dcopy:s,sets=0,v=0;
+  var src=ui.dedit?ui.dcopy:s,sets=0,v=0,dur=src.dur||0;
   src.items.forEach(function(i){sets+=validSets(i.sets).length;v+=vol(i.sets)});
   var h='<button class="back" data-act="dback">‹ History</button><div class="dh"><h2>'+esc(name)+'</h2><p>'+fmtDay.format(parse(s.date))+'</p></div>'+
-    '<div class="tiles"><div class="tile"><span>Time</span><b>'+(s.dur?fmtMin(s.dur).replace(' min','<small>min</small>').replace(' h ','<small>h</small> '):'–')+'</b></div>'+
+    '<div class="tiles"><div class="tile"><span>Time</span><b>'+(dur?fmtMin(dur).replace(' min','<small>min</small>').replace(' h ','<small>h</small> '):'–')+'</b></div>'+
     '<div class="tile"><span>Sets</span><b>'+sets+'</b></div>'+
     '<div class="tile"><span>Volume</span><b>'+Math.round(v).toLocaleString('en-GB')+'<small>'+esc(state.unit)+'</small></b></div></div>';
   if(!ui.dedit){
@@ -686,6 +682,7 @@ function viewDetail(){
     h+='<div class="dbtns"><button class="solid" data-act="dedit">Edit</button><button class="ghost warn" data-act="delwo" data-sid="'+s.id+'">Delete</button></div>';
     return h;
   }
+  h+='<div class="tedit"><span>Workout time</span><input class="dth" inputmode="numeric" maxlength="2" autocomplete="off" value="'+(dur?Math.floor(dur/3600):'')+'" placeholder="0" aria-label="Hours"><span>h</span><input class="dtm" inputmode="numeric" maxlength="2" autocomplete="off" value="'+(dur?Math.floor(dur%3600/60):'')+'" placeholder="0" aria-label="Minutes"><span>min</span><button type="button" class="mini warn" data-act="dtclear">Remove time</button></div>';
   src.items.forEach(function(it,xi){
     h+='<section class="dx" data-x="'+xi+'"><h3>'+esc(it.name)+'<button class="mini warn" data-act="dxdel" data-x="'+xi+'" aria-label="Remove '+esc(it.name)+'">Remove</button></h3>'+
       '<div class="sh"><span></span><span>'+esc(state.unit)+'</span><span>Reps</span><span></span></div>'+
@@ -826,11 +823,11 @@ function buildCSV(){
   });
   return rows.map(function(r){return r.map(csvCell).join(',')}).join('\n');
 }
-var APP_VERSION='1.4.1';
+var APP_VERSION='1.5.0';
 function setSummaries(){
   var theme={auto:'Auto',light:'Light',dark:'Dark'}[pref('theme','auto')];
   var bk=!sync.tok?'Cloud backup off':(sync.fail?'Last cloud backup failed':(sync.last?'Last cloud backup: '+new Date(sync.last).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Cloud connected, no backup yet'));
-  return [['training','Training',fmtN(stepW())+' kg steps · Sound '+(pref('sound',true)?'on':'off')],
+  return [['training','Training',fmtN(stepW())+' kg steps · Rest '+fmtClock(+pref('rest',90)||90)],
     ['appearance','Appearance',theme+' theme · Week starts '+(pref('wk','mon')==='sun'?'Sunday':'Monday')],
     ['data','Backup & data',bk],
     ['about','About','Version '+APP_VERSION]];
@@ -843,10 +840,9 @@ function viewSettings(){
   var P=function(k,d){return pref(k,d)};
   var nSaved=state.sessions.filter(isSaved).length,body;
   if(ui.sub==='training')body='<p class="hint">Weight step for the ± buttons</p>'+segHTML('step',[[1.25,'1.25 kg'],[2.5,'2.5 kg'],[5,'5 kg']],stepW())+
-    '<p class="hint">Sound when the rest timer reaches zero</p>'+segHTML('sound',[['false','Off'],['true','On']],String(!!P('sound',true)))+
-    '<div class="btns"><button class="ghost" data-act="testsound">Test sound</button></div><p class="hint">On iPhone, the sound does not play when the silent switch is on or the app is closed or in the background.</p>'+
     '<p class="hint">Keep the screen on while the app is open'+(navigator.wakeLock?'':' (not supported on this device)')+'</p>'+segHTML('awake',[['false','Off'],['true','On']],String(!!P('awake',false)));
   else if(ui.sub==='appearance')body='<p class="hint">Theme</p>'+segHTML('theme',[['auto','Auto'],['light','Light'],['dark','Dark']],P('theme','auto'))+
+    '<p class="hint">Timer size in the Log</p>'+segHTML('tsize',[[1,'Small'],[2,'Medium'],[3,'Large']],+P('tsize',2))+
     '<p class="hint">Week starts on</p>'+segHTML('wk',[['mon','Monday'],['sun','Sunday']],P('wk','mon'));
   else if(ui.sub==='data')body=cloudHTML()+'<h2 class="sec">Manual backup</h2>'+
     '<p class="hint">'+(storageOK?'Your log is stored on this device only, in this browser. If you clear browser data it is gone, so copy a backup now and then.':'This page cannot save on this device right now. Copy a backup after every session.')+'</p>'+
@@ -1010,13 +1006,12 @@ document.addEventListener('click',function(e){
   if(a==='sub'){ui.sub=b.dataset.s||null;render();return}
   if(a==='pref'){
     var k=b.dataset.k,v=b.dataset.v;
-    if(k==='step'||k==='rest')v=+v;else if(k==='awake'||k==='sound')v=(v==='true');
+    if(k==='step'||k==='rest'||k==='tsize')v=+v;else if(k==='awake')v=(v==='true');
     state.prefs[k]=v;save();
     if(k==='theme')applyTheme();if(k==='awake')applyWake();
     render(true);autoBackup();return;
   }
-  if(a==='testsound'){beep();return}
-  if(a==='csv'){
+    if(a==='csv'){
     var cm=$('#csvMsg'),txt=buildCSV();
     if(txt.indexOf('\n')<0){cm.textContent='No saved workouts yet.';return}
     var fn='brudi-workouts-'+todayIso()+'.csv';
@@ -1085,19 +1080,21 @@ document.addEventListener('click',function(e){
   if(a==='dback'){ui.detail=null;ui.dedit=false;render();return}
   if(a==='dedit'){
     var sd=state.sessions.find(function(x){return x.id===ui.detail});if(!sd)return;
-    ui.dcopy={items:JSON.parse(JSON.stringify(sd.items.map(function(i){return {exId:i.exId,name:i.name,sets:i.sets.length?i.sets:[{w:null,r:null}]}}))),notes:JSON.parse(JSON.stringify(sd.notes||{}))};
+    ui.dcopy={dur:sd.dur||0,items:JSON.parse(JSON.stringify(sd.items.map(function(i){return {exId:i.exId,name:i.name,sets:i.sets.length?i.sets:[{w:null,r:null}]}}))),notes:JSON.parse(JSON.stringify(sd.notes||{}))};
     ui.dedit=true;render(true);return;
   }
   if(a==='dcancel'){ui.dedit=false;ui.dcopy=null;render(true);return}
   if(a==='dsave'){
     var sv=state.sessions.find(function(x){return x.id===ui.detail});if(!sv||!ui.dcopy)return;
     var ae=document.activeElement;if(ae&&ae.blur)ae.blur();
+    if(ui.dcopy.dur>0)sv.dur=ui.dcopy.dur;else delete sv.dur;
     sv.items=ui.dcopy.items.map(function(i){return {exId:i.exId,name:i.name,sets:i.sets.filter(function(x){return x.w!=null||x.r!=null})}}).filter(function(i){return i.sets.length});
     sv.notes={};Object.keys(ui.dcopy.notes).forEach(function(k){var nn=ui.dcopy.notes[k];if(nn&&nn.t&&nn.t.trim()&&sv.items.some(function(i){return i.exId===k}))sv.notes[k]=nn});
     ui.dedit=false;ui.dcopy=null;
     if(!sv.items.some(function(i){return validSets(i.sets).length})){state.sessions=state.sessions.filter(function(x){return x.id!==sv.id});ui.detail=null}
     save();render(true);autoBackup();return;
   }
+  if(a==='dtclear'){ui.dcopy.dur=0;render(true);return}
   if(a==='dsetadd'){var x1=ui.dcopy.items[+b.dataset.x],l1=x1.sets[x1.sets.length-1]||{};x1.sets.push({w:l1.w!=null?l1.w:null,r:l1.r!=null?l1.r:null});render(true);return}
   if(a==='dsetdel'){var x2=ui.dcopy.items[+b.dataset.x];x2.sets.splice(+b.dataset.k,1);if(!x2.sets.length)x2.sets.push({w:null,r:null});render(true);return}
   if(a==='dxdel'){var x3=ui.dcopy.items[+b.dataset.x];askConfirm('Remove '+x3.name+'?','Its sets leave this workout when you save your changes.','Remove').then(function(ok){if(!ok)return;ui.dcopy.items.splice(+b.dataset.x,1);render(true)});return}
@@ -1117,7 +1114,7 @@ document.addEventListener('click',function(e){
     var td=currentDay();if(!td)return;var ts=findSession(ui.date,td.id);
     var mk=function(){if(!ts){ts={id:uid(),date:ui.date,dayId:td.id,dayName:td.name,saved:false,pre:true,items:[],notes:{}};state.sessions.push(ts)}ts.chosen=true;return ts};
     if(a==='tmstart'){mk();ts.t0=Date.now();touched();return}
-    if(a==='rtstart'){unlockAudio();mk();ts.r0=Date.now();ts.rd=+pref('rest',90)||90;beepedFor=null;touched();return}
+    if(a==='rtstart'){mk();ts.r0=Date.now();ts.rd=+pref('rest',90)||90;touched();return}
     if(!ts)return;
     if(a==='tmpause'){if(ts.t0){ts.dur=(ts.dur||0)+Math.round((Date.now()-ts.t0)/1000);delete ts.t0}touched();return}
     if(a==='rtstop'){delete ts.r0;delete ts.rd;touched();return}
@@ -1130,7 +1127,7 @@ document.addEventListener('click',function(e){
     var ed=currentDay(),es=ed&&findSession(ui.date,ed.id);
     askRest(restSecs(es&&es.r0?es:null)).then(function(v){
       if(!v)return;state.prefs.rest=v;
-      if(es&&es.r0){es.rd=v;beepedFor=null}
+      if(es&&es.r0){es.rd=v}
       save();render(true);
     });
     return;
@@ -1226,6 +1223,7 @@ document.addEventListener('input',function(e){
   if(t.matches&&t.matches('input.w,input.r'))commitInput(t);
   else if(t.matches&&t.matches('textarea.cm-in'))commitNote(t);
   else if(t.matches&&t.matches('input.dw,input.dr')&&ui.dcopy){var rw=t.closest('.dxrow'),st=ui.dcopy.items[+rw.dataset.x].sets[+rw.dataset.k];if(t.classList.contains('dw'))st.w=num(t.value,false);else st.r=num(t.value,true)}
+  else if(t.matches&&t.matches('input.dth,input.dtm')&&ui.dcopy){var hh=num($('.dth').value,true)||0,mm=num($('.dtm').value,true)||0;ui.dcopy.dur=Math.min(99*3600+59*60,hh*3600+mm*60);var tb=document.querySelector('.tile b');if(tb){var d2=ui.dcopy.dur;tb.innerHTML=d2?fmtMin(d2).replace(' min','<small>min</small>').replace(' h ','<small>h</small> '):'–'}}
   else if(t.matches&&t.matches('textarea.dn')&&ui.dcopy){var di=ui.dcopy.items[+t.dataset.x];ui.dcopy.notes[di.exId]={n:di.name,t:t.value}}
 });
 function commitNote(t){
