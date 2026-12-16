@@ -353,7 +353,7 @@ function loadSync(){try{return JSON.parse(localStorage.getItem(SKEY))||{}}catch(
 function saveSync(){try{localStorage.setItem(SKEY,JSON.stringify(sync))}catch(e){}}
 var sync=loadSync();
 function gh(method,path,body){
-  return fetch('https://api.github.com'+path,{method:method,headers:{'Authorization':'Bearer '+sync.tok,'Accept':'application/vnd.github+json','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined}).then(function(r){
+  return fetch('https://api.github.com'+path,{method:method,cache:'no-store',headers:{'Authorization':'Bearer '+sync.tok,'Accept':'application/vnd.github+json','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined}).then(function(r){
     if(r.status===401)throw new Error('GitHub rejected the token. Create a new one and connect again.');
     if(r.status===403||r.status===404){var e=new Error(r.status===404?'not-found':'GitHub refused the request. The token needs the "gist" permission.');e.code=r.status;throw e}
     if(!r.ok)throw new Error('GitHub error '+r.status+'. Try again later.');
@@ -824,7 +824,7 @@ function buildCSV(){
   });
   return rows.map(function(r){return r.map(csvCell).join(',')}).join('\n');
 }
-var APP_VERSION='1.5.1';
+var APP_VERSION='1.5.2';
 function setSummaries(){
   var theme={auto:'Auto',light:'Light',dark:'Dark'}[pref('theme','auto')];
   var bk=!sync.tok?'Cloud backup off':(sync.fail?'Last cloud backup failed':(sync.last?'Last cloud backup: '+new Date(sync.last).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Cloud connected, no backup yet'));
@@ -1152,13 +1152,13 @@ document.addEventListener('click',function(e){
     return;
   }
   if(a==='ghpull'){
-    var qm=$('#cloudMsg');qm.textContent='Loading…';
+    var qm=$('#cloudMsg');qm.textContent='Loading the cloud backup…';qm.scrollIntoView({block:'center'});
     cloudPull().then(function(o){
-      qm.textContent='';
+      qm.textContent='Backup loaded. Confirm to restore it.';
       askConfirm('Restore from cloud','This replaces everything currently in the app with the cloud backup.','Restore').then(function(ok){
-        if(!ok)return;state=migrate(o);state.unit='kg';ui.dayId=null;applyTheme();applyWake();save();render();
+        if(!ok)return;state=migrate(o);state.unit='kg';ui.dayId=null;applyTheme();applyWake();save();render();var rm=$('#cloudMsg');if(rm)rm.textContent='Restored from the cloud backup.';
       });
-    }).catch(function(e){qm.textContent=e.message});
+    }).catch(function(e){qm.textContent='Restore failed: '+(e&&e.message||'unknown error');qm.scrollIntoView({block:'center'})});
     return;
   }
   if(a==='ghoff'){
