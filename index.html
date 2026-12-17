@@ -156,6 +156,13 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .dbtns{display:flex;gap:8px;margin:14px 0}
 .dbtns button{flex:1}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
+.pxh{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.pxr{display:block;width:100%;padding:10px 14px;border:0;border-top:1px solid var(--line);background:none;text-align:left;font:inherit;color:inherit}
+.pxr:first-child{border-top:0}
+.pxd{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.pxd b{font-weight:600}
+.pxd em{font-style:normal;font-size:13px;color:var(--accent);font-weight:600}
+.pxs{display:block;margin-top:2px;font-size:14px;color:var(--muted)}
 .tile.tap{text-align:left;font:inherit;color:inherit;border:1px solid var(--accent)}
 .tedit{display:flex;align-items:center;gap:8px;margin:0 0 14px;flex-wrap:wrap}
 .tedit>span:first-child{flex-basis:100%;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
@@ -503,12 +510,13 @@ function defaultDayFor(date){
   var s=state.sessions.find(function(x){return x.date===date&&state.days.some(function(d){return d.id===x.dayId})});
   return s?s.dayId:(plannedDayId(date)||nextDayId());
 }
+function splitName(s){var d=state.days.find(function(x){return x.id===s.dayId});return d?d.name:(s.dayName||'')}
 function historyFor(name,before){
   var n=norm(name),out=[];
   state.sessions.forEach(function(s){
     if(!isSaved(s))return;
     if(before&&s.date>=before)return;
-    s.items.forEach(function(it){if(norm(it.name)===n&&validSets(it.sets).length)out.push({date:s.date,sets:it.sets,note:(s.notes&&s.notes[it.exId])?s.notes[it.exId].t:''})});
+    s.items.forEach(function(it){if(norm(it.name)===n&&validSets(it.sets).length)out.push({sid:s.id,day:splitName(s),date:s.date,sets:it.sets,note:(s.notes&&s.notes[it.exId])?s.notes[it.exId].t:''})});
   });
   return out.sort(function(a,b){return -byDate(a,b)});
 }
@@ -788,7 +796,11 @@ function viewProgress(){
   return '<select class="sel" id="pxSel" aria-label="Exercise">'+opts+'</select>'+
     '<div class="tiles"><div class="tile"><span>Heaviest</span><b>'+setTxt(heavy)+'</b></div><div class="tile"><span>Sessions</span><b>'+hist.length+'</b></div><div class="tile"><span>Last done</span><b style="font-size:26px">'+fmtShort.format(parse(hist[hist.length-1].date))+'</b></div></div>'+
     '<h2 class="sec">'+(anyW?'Top set and total lifted':'Best set reps')+'</h2><div class="chart">'+chart(pts,anyW?state.unit:'reps')+'</div>'+
-    (anyW?'<div class="legend"><span><i></i>Top set weight (left)</span><span><i class="b"></i>Total lifted (right)</span></div>':'');
+    (anyW?'<div class="legend"><span><i></i>Top set weight (left)</span><span><i class="b"></i>Total lifted (right)</span></div>':'')+
+    '<h2 class="sec">History</h2><div class="pxh">'+hist.slice().reverse().map(function(h){
+      var dt=parse(h.date),yr=dt.getFullYear()!==new Date().getFullYear()?' '+dt.getFullYear():'';
+      return '<button type="button" class="pxr" data-act="pxopen" data-sid="'+esc(h.sid)+'"><span class="pxd"><b>'+esc(fmtDay.format(dt)+yr)+'</b>'+(h.day?'<em>'+esc(h.day)+'</em>':'')+'</span><span class="pxs">'+validSets(h.sets).map(setTxt).map(esc).join(' · ')+'</span></button>';
+    }).join('')+'</div>';
 }
 function viewPlan(){
   var days=state.days.map(function(d,i){
@@ -824,7 +836,7 @@ function buildCSV(){
   });
   return rows.map(function(r){return r.map(csvCell).join(',')}).join('\n');
 }
-var APP_VERSION='1.5.2';
+var APP_VERSION='1.6.0';
 function setSummaries(){
   var theme={auto:'Auto',light:'Light',dark:'Dark'}[pref('theme','auto')];
   var bk=!sync.tok?'Cloud backup off':(sync.fail?'Last cloud backup failed':(sync.last?'Last cloud backup: '+new Date(sync.last).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Cloud connected, no backup yet'));
@@ -1077,6 +1089,7 @@ document.addEventListener('click',function(e){
   if(a==='wknow'){ui.wk=todayIso();render();return}
   if(a==='tips'){showTips(b.dataset.name);return}
   if(a==='tipsclose'){if(e.target===b||b.tagName==='BUTTON')$('#sheet').innerHTML='';return}
+  if(a==='pxopen'){ui.tab='week';ui.detail=b.dataset.sid;ui.dedit=false;render();window.scrollTo(0,0);return}
   if(a==='detail'){ui.detail=b.dataset.sid;ui.dedit=false;render();return}
   if(a==='dback'){ui.detail=null;ui.dedit=false;render();return}
   if(a==='dedit'){
